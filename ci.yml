@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Simulation, balance and saves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the locked dependencies
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "::error::No package-lock.json. Run Actions › Make the lockfile once; CI and releases install only the locked tree." >&2; exit 1
+          fi
+          npm ci --no-audit --no-fund
+      - name: Node tests
+        run: npm test
+      - name: Lint
+        run: npm run lint
+
+  browser:
+    name: Browser (chromium)
+    needs: test
+    # pinned: Playwright installs a browser's system libraries by the Ubuntu release's package names, and a newer
+    # ubuntu-latest than the pinned Playwright knows lacks them (libicu74, libvpx9). Move both together.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the locked dependencies
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "::error::No package-lock.json. Run Actions › Make the lockfile once; CI and releases install only the locked tree." >&2; exit 1
+          fi
+          npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run test:browser
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-chromium
+          path: test-output/
+          retention-days: 14
+
+  browser-other:
+    name: Browser (${{ matrix.browser }}, advisory)
+    # Firefox and WebKit run the same suites but do not block deploys until they pass on CI:
+    # headless WebGL2 on Linux runners varies by browser.
+    needs: test
+    runs-on: ubuntu-24.04   # pinned with Playwright, as above
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the locked dependencies
+        run: |
+          if [ ! -f package-lock.json ]; then
+            echo "::error::No package-lock.json. Run Actions › Make the lockfile once; CI and releases install only the locked tree." >&2; exit 1
+          fi
+          npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser tests
+        run: npm run test:browser
+        env:
+          BROWSER: ${{ matrix.browser }}
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ matrix.browser }}
+          path: test-output/
+          retention-days: 14
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, browser]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect the game files
+        run: |
+          mkdir _site
+          cp index.html sim.js render.js ui.js _site/
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

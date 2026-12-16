@@ -1,0 +1,62 @@
+name: Make the lockfile
+
+# Run by hand (Actions › Make the lockfile › Run workflow) only to rebuild package-lock.json from scratch: the repository
+# ships one, CI and releases install from it with `npm ci`, and Dependabot keeps it up to date.
+# Two jobs. The first, with read-only access, deletes the old lockfile, resolves the exact versions in package.json
+# afresh with no package scripts run, checks the result installs, and hands the file on. The second, the only one that
+# can write to the repository, takes that file and commits it; it runs nothing from npm. A push made with the
+# workflow's token starts no other workflow, so run CI by hand afterwards (Actions › CI › Run workflow).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Resolve dependencies from scratch
+        run: |
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Check the lockfile installs
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-lock
+          path: package-lock.json
+          retention-days: 1
+
+  commit:
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package-lock
+      - name: Commit it
+        env:
+          BRANCH: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if git diff --quiet --exit-code -- package-lock.json; then
+            echo "package-lock.json is already up to date"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "Rebuild package-lock.json with the Make the lockfile workflow"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:$BRANCH"
