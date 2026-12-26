@@ -1,0 +1,33 @@
+# Once a day, writes how many times players who chose to be counted opened the game page into the release called "Visits".
+# It also runs when this file first reaches main, which makes that release.
+name: Visits
+on:
+  schedule:
+    - cron: '53 23 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/visits.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: visits
+
+jobs:
+  count:
+    if: github.repository == 'ashutosh-agarwal-swe/coastwise' # not in forks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # to write the release's notes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/visits.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

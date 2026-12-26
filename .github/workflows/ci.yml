@@ -1,0 +1,98 @@
+# Every test, on every pull request, and again before anything is published (site.yml and release.yml call this one).
+# The actions are pinned to exact commits, and nothing here can write to the repository.
+name: Tests
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  node:
+    name: Format, lint, unit and simulation tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npm run check
+
+  browser:
+    name: Browser, ${{ matrix.suite }}
+    # the Ubuntu release is pinned with Playwright, which installs its browsers' libraries by that release's names
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [browser-game, browser-world, browser-saves, browser-touch, browser-interface, browser-site, smoke]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps chromium
+      - run: npm run package
+      - run: node test/${{ matrix.suite }}.mjs
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots-${{ matrix.suite }}
+          path: test-output
+          retention-days: 7
+
+  # Firefox and Safari's engine. These show their result without stopping a release until each has passed here a few
+  # times: headless machines without a graphics card do not all give them WebGL2. Then delete continue-on-error.
+  engines:
+    name: Smoke test in ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm run package
+      - run: node test/smoke.mjs
+        env:
+          BROWSER: ${{ matrix.browser }}
+
+  # The tools used in development. A new advisory in one of them must not hold back a fix to the game, which ships none
+  # of them, so this one only reports; Dependabot opens the pull request.
+  audit:
+    name: Known vulnerabilities in the tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm audit

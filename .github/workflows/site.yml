@@ -1,0 +1,83 @@
+# Publishes the website. The game itself is always the latest release; what is on main goes to /staging/ beside it.
+# Runs when main changes, when a release is made (release.yml starts it), and by hand to publish again after a
+# different release has been marked as the latest: that is how a bad one is rolled back (docs/OPERATIONS.md).
+name: Site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      stamp: ${{ steps.build.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps chromium
+      - name: Build the latest release, and main as staging
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/build-pages.sh
+      - name: A company saved on the live version opens on main, and a rollback harms nothing
+        run: node test/upgrade.mjs _site dist/site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  verify:
+    name: Check the live site
+    needs: [build, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npx playwright install --with-deps chromium
+      - name: Every file is the one just published
+        env:
+          STAMP: ${{ needs.build.outputs.stamp }}
+        run: node scripts/check-site.mjs --stamp "$STAMP"
+      - name: The live game starts and plays
+        run: node test/smoke.mjs "$(node -p "require('./package.json').homepage")"
