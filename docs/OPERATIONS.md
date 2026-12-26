@@ -23,6 +23,8 @@ Before anything is published, a company saved on the live version is opened in t
 
 The first merge has no release to publish, so `main` itself goes live. Tag it at once.
 
+Keep the repository public and its name in small letters, `coastwise`. On a free account a private one cannot publish a site and gets test machines half the size, and the name is part of the game's address, where capitals count.
+
 ## Rolling back
 
 1. On **Releases**, open the last good release, choose **Edit**, tick **Set as the latest release** and save.

@@ -47,14 +47,14 @@ await section(
       document.querySelector('#speed [data-v="4"]').click();
     });
     // wait for the Buy button to be there and enabled, click it, and keep the reason if the click fails
-    await p.waitForSelector('#buyrg:not([disabled])', { timeout: 30000 });
+    await p.waitForSelector('#buyrg:not([disabled])', { timeout: 60000 });
     // (a generous wait: with software rendering on a slow machine a frame at 4× speed can take half a second, and a click
     // waits for several frames)
     let buyErr = '';
     {
       // it asks first: going back spends nothing
       const cash = await p.evaluate(() => window.wakeline.state.money);
-      await p.click('#buyrg', { timeout: 12000 });
+      await p.click('#buyrg', { timeout: 60000 });
       await p.click('#ano');
       check(
         await p.evaluate(
@@ -68,13 +68,13 @@ await section(
       );
     }
     await p
-      .click('#buyrg', { timeout: 12000 })
-      .then(() => p.click('#ayes', { timeout: 12000 }))
+      .click('#buyrg', { timeout: 60000 })
+      .then(() => p.click('#ayes', { timeout: 60000 }))
       .catch(e => {
         buyErr = e.message.split('\n')[0];
       });
     const bought = await p
-      .waitForFunction(() => window.wakeline.state.regions.owned.includes('n'), null, { timeout: 12000 })
+      .waitForFunction(() => window.wakeline.state.regions.owned.includes('n'), null, { timeout: 60000 })
       .then(
         () => true,
         () => false,
@@ -89,7 +89,7 @@ await section(
     );
     await p
       .waitForFunction(() => /Next region: \$350,000/.test(document.querySelector('#panel').textContent), null, {
-        timeout: 4000,
+        timeout: 60000,
       })
       .catch(() => {});
     check(/Next region: \$350,000/.test(await p.textContent('#panel')), 'the panel shows the next price, $350,000');

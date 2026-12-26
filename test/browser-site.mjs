@@ -182,7 +182,8 @@ await section('For everyone: names, contrast, sizes', async () => {
     window.wakeline.toast('bad', 'Bad news, far away', 9, 9);
     window.wakeline.toast('warn', 'A warning');
   });
-  await p.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))); // they fade in
+  // they fade in; one that leaves meanwhile takes its animation with it, which is no failure
+  await p.evaluate(() => Promise.allSettled(document.getAnimations().map(a => a.finished)).then(() => {}));
   await look('notifications');
   await p.evaluate(() => (window.wakeline.state.ships = null));
   await p.evaluate(() => (window.wakeline.ui.paused = false));

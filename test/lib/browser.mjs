@@ -28,6 +28,8 @@ export async function launch() {
     opts.args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
     if (process.env.CHROME_PATH) opts.executablePath = process.env.CHROME_PATH;
   }
+  // Firefox keeps WebGL off for software graphics unless told otherwise
+  if (BROWSER === 'firefox') opts.firefoxUserPrefs = { 'webgl.force-enabled': true, 'webgl.disabled': false };
   // With software graphics a frame can take a second on a slow machine (some builds draw through llvmpipe rather
   // than SwiftShader), so pages get longer to load and actions longer to wait than Playwright's defaults
   const browser = await type.launch(opts),
@@ -43,6 +45,26 @@ export async function launch() {
         body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
       }),
     );
+    // drawn at half size and without smoothed edges: with no graphics card that is three times as many frames a second,
+    // and nothing here looks at single pixels
+    await c.addInitScript(() => {
+      Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.5 });
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, o) {
+        return get.call(this, kind, kind === 'webgl2' ? { ...o, antialias: false } : o);
+      };
+    });
+    // SLOW_FRAME=1000 makes every frame take that many milliseconds longer: what passes so passes on a slow test machine
+    const slow = +process.env.SLOW_FRAME || 0;
+    if (slow)
+      await c.addInitScript(ms => {
+        const real = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = f =>
+          real(now => {
+            f(now);
+            for (const end = performance.now() + ms; performance.now() < end;);
+          });
+      }, slow);
     // the inner parts of the simulation that tests reach for, put beside what the page uses
     await c.addInitScript(() =>
       addEventListener('DOMContentLoaded', () => {

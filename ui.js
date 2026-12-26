@@ -5060,7 +5060,8 @@
       // play time is real time, not the capped simulation step (at 5 frames a second that step would count half of
       // every minute); a gap over a second (a hidden tab, a stall) counts as one second, and hidden time not at all
       if (document.visibilityState !== 'hidden') s.playSec = (s.playSec || 0) + Math.min(1, real);
-      ui.acc += dt * 1000 * ui.speed;
+      // the clock keeps time down to four frames a second; slower than that, or after a stall, it falls behind
+      ui.acc += Math.min(0.25, real) * 1000 * ui.speed;
       let n = 0;
       while (ui.acc >= 100 && n < 12) {
         timedTick();

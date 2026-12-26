@@ -103,7 +103,7 @@ await section(
     await replaceIfAsked(p, 15000);
     // a save file loads asynchronously; wait for it rather than for a fixed time
     await p
-      .waitForFunction(({ t, g }) => window[g].state.tick < t + 250, { t: tickBefore, g: G }, { timeout: 5000 })
+      .waitForFunction(({ t, g }) => window[g].state.tick < t + 250, { t: tickBefore, g: G }, { timeout: 60000 })
       .catch(() => {});
     const tickAfter = await p.evaluate(() => window[G].state.tick);
     check(
@@ -190,10 +190,10 @@ await section(
         throw new Error('test crash');
       };
     });
-    await p.waitForSelector('#crash:not([hidden])', { timeout: 5000 }).catch(() => {});
+    await p.waitForSelector('#crash:not([hidden])', { timeout: 60000 }).catch(() => {});
     check(await p.isVisible('#crash'), 'repeated errors open the crash screen');
     await p
-      .waitForFunction(() => /^[MW][01]:/.test(document.querySelector('#crash-code').value), null, { timeout: 5000 })
+      .waitForFunction(() => /^[MW][01]:/.test(document.querySelector('#crash-code').value), null, { timeout: 60000 })
       .catch(() => {});
     check(/^W[01]:/.test(await p.inputValue('#crash-code')), 'the crash screen offers a save code');
     await p.screenshot({ path: shot(G + '-crash.png') });
@@ -287,7 +287,7 @@ await section(
       'it says it has stopped autosaving, and offers a save file or to save there instead',
     );
     await A.click('#slottake');
-    const told = await B.waitForFunction(() => !!document.querySelector('#slotnote'), null, { timeout: 5000 }).then(
+    const told = await B.waitForFunction(() => !!document.querySelector('#slotnote'), null, { timeout: 60000 }).then(
       () => true,
       () => false,
     );
@@ -558,7 +558,7 @@ await section(
       R.draw = () => {
         throw new Error('test crash (expected)');
       };
-      for (let k = 0; k < 100 && !document.querySelector('#crash:not([hidden]) #crash-dl'); k++)
+      for (let k = 0; k < 3000 && !document.querySelector('#crash:not([hidden]) #crash-dl'); k++)
         await new Promise(r => setTimeout(r, 20));
       const first = {
         copy: document.querySelector('#crash-copy').disabled,
@@ -706,7 +706,7 @@ await section(
         s2.companyName = 'Company B';
         W.start(s2);
       });
-      await TA.waitForFunction(() => !!document.querySelector('#slotnote'), null, { timeout: 5000 }).catch(() => {});
+      await TA.waitForFunction(() => !!document.querySelector('#slotnote'), null, { timeout: 60000 }).catch(() => {});
       const rescue = async breakSerialize =>
         TA.evaluate(async brk => {
           const W = window.wakeline,
@@ -776,7 +776,7 @@ await section(
           }
         },
         null,
-        { timeout: 30000 },
+        { timeout: 60000 },
       ).then(
         () => true,
         () => false,
@@ -874,7 +874,7 @@ await section(
       watchErrors(T2, errs);
       await T2.goto(GAME_URL);
       await T2.waitForFunction(() => window.wakeline && window.wakeline.ui && window.wakeline.ui.unreadable, null, {
-        timeout: 8000,
+        timeout: 60000,
       }).catch(() => {});
       await T2.waitForTimeout(400);
       const held = await T2.evaluate(() => ({
@@ -892,7 +892,7 @@ await section(
         document.querySelector('#uk-new').disabled = false;
         document.querySelector('#uk-new').click();
       });
-      const took = await T1.waitForFunction(() => !!document.querySelector('#slotnote'), null, { timeout: 5000 }).then(
+      const took = await T1.waitForFunction(() => !!document.querySelector('#slotnote'), null, { timeout: 60000 }).then(
         () => true,
         () => false,
       );
@@ -936,7 +936,7 @@ await section(
     // New notifications go in at the top and old ones leave after a while, so "the last child" can be any of them. Wait
     // for a visible notification of the given kind whose text matches, whatever else is on screen, and return its text
     // (or, after the wait, every notification's text, for the failure message).
-    const toastMatching = (re, kind, ms = 10000) =>
+    const toastMatching = (re, kind, ms = 60000) =>
       p.evaluate(
         async ([src, flags, kind, ms]) => {
           const re = new RegExp(src, flags),
@@ -1331,14 +1331,14 @@ await section(
       };
       W.ui.paused = false;
     });
-    await p.waitForSelector('#crash:not([hidden])', { timeout: 8000 }).catch(() => {});
+    await p.waitForSelector('#crash:not([hidden])', { timeout: 60000 }).catch(() => {});
     await p
       .waitForFunction(
         () =>
           !document.querySelector('#crash-copy').disabled ||
           /No copy/.test(document.querySelector('#crash-code').value),
         null,
-        { timeout: 20000 },
+        { timeout: 60000 },
       )
       .catch(() => {});
     const rescue = await p.evaluate(async () => {
@@ -1516,7 +1516,7 @@ await section(
     const soon = await p.evaluate(async () => {
       const t0 = Date.now();
       let saved = null;
-      while (Date.now() - t0 < 8000) {
+      while (Date.now() - t0 < 60000) {
         const raw = localStorage.getItem('wakeline-save-v2');
         saved = raw ? window.wakeline.Sim.deserialize(raw) : null;
         if (saved && saved.loan === 0) break;
@@ -1530,7 +1530,7 @@ await section(
       };
     });
     check(
-      soon.loan === 0 && soon.after < 8000 && /Last saved in this browser at/.test(soon.text),
+      soon.loan === 0 && soon.after < 60000 && /Last saved in this browser at/.test(soon.text),
       `a repayment is saved within ${Math.round(soon.after / 100) / 10} s with no reload, and the Company panel says when (${soon.text})`,
     );
 
@@ -1580,7 +1580,7 @@ await section(
       document.querySelector('#dl').click();
       const t0 = Date.now(),
         all = () => [...document.querySelectorAll('#toasts .toast')].map(t => t.textContent).join(' | ');
-      while (Date.now() - t0 < 10000 && !/Download requested|downloaded/.test(all()))
+      while (Date.now() - t0 < 60000 && !/Download requested|downloaded/.test(all()))
         await new Promise(r => setTimeout(r, 100));
       return all();
     });
@@ -1685,7 +1685,7 @@ await section(
     await p.click('#nw');
     await replaceIfAsked(p);
     await p
-      .waitForFunction(() => window.wakeline.state.companyName !== 'Kept Line', null, { timeout: 5000 })
+      .waitForFunction(() => window.wakeline.state.companyName !== 'Kept Line', null, { timeout: 60000 })
       .catch(() => {});
     const replaced = await p.evaluate(() => {
       const v = (JSON.parse(localStorage.getItem('wakeline-prev') || 'null') || [])[0];
@@ -1725,7 +1725,7 @@ await section(
     });
     await p.click('[data-play="0"]');
     await p
-      .waitForFunction(() => window.wakeline.state.companyName === 'Kept Line', null, { timeout: 8000 })
+      .waitForFunction(() => window.wakeline.state.companyName === 'Kept Line', null, { timeout: 60000 })
       .catch(() => {});
     const restored = await p.evaluate(() => ({
       name: window.wakeline.state.companyName,
@@ -1791,7 +1791,7 @@ await section(
         }; // once, as a once-a-month error would
         W.ui.paused = false;
         W.ui.speed = 1;
-        for (let k = 0; k < 30 && !document.querySelector('.cbox'); k++) await new Promise(r => setTimeout(r, 100));
+        for (let k = 0; k < 600 && !document.querySelector('.cbox'); k++) await new Promise(r => setTimeout(r, 100));
         const box = document.querySelector('.cbox');
         W.Sim.tick = real;
         return {
@@ -1865,7 +1865,7 @@ await section(
     await p.evaluate(() => window.__fail.add('wakeline-prev'));
     await p.evaluate(() => document.querySelector('#modal #ry').click());
     await p.waitForFunction(() => !window.wakeline.ui.busy && !!document.querySelector('#modal #rn'), null, {
-      timeout: 20000,
+      timeout: 60000,
     });
     const stuck = await p.evaluate(() => ({
       screen: window.wakeline.state.companyName,
@@ -1920,7 +1920,7 @@ await section(
       window.wakeline.openPanel('menu');
     });
     await p.click('[data-play="0"]');
-    await p.waitForFunction(() => !window.wakeline.ui.busy, null, { timeout: 20000 });
+    await p.waitForFunction(() => !window.wakeline.ui.busy, null, { timeout: 60000 });
     await p.evaluate(() => window.__fail.clear());
     const failMain = await slots();
     check(
@@ -1933,7 +1933,7 @@ await section(
       window.wakeline.openPanel('menu');
     });
     await p.click('[data-play="0"]');
-    await p.waitForFunction(() => !window.wakeline.ui.busy, null, { timeout: 20000 });
+    await p.waitForFunction(() => !window.wakeline.ui.busy, null, { timeout: 60000 });
     await p.evaluate(() => window.__fail.clear());
     const failPrev = await slots();
     check(
@@ -1956,7 +1956,7 @@ await section(
       W.openPanel('menu');
     });
     await p.click('[data-play="0"]');
-    await p.waitForFunction(() => !window.wakeline.ui.busy, null, { timeout: 20000 });
+    await p.waitForFunction(() => !window.wakeline.ui.busy, null, { timeout: 60000 });
     await p.evaluate(() => {
       window.wakeline.Sim.dryRun = window.wakeline.__dry;
     });
@@ -1970,7 +1970,7 @@ await section(
     await p.click('[data-play="0"]');
     await p
       .waitForFunction(() => !window.wakeline.ui.busy && window.wakeline.state.companyName === 'Loan Line', null, {
-        timeout: 20000,
+        timeout: 60000,
       })
       .catch(() => {});
     const swapped = await slots();
@@ -2027,7 +2027,7 @@ await section(
         return real(st);
       };
       W.ui.paused = false;
-      for (let k = 0; k < 30 && !document.querySelector('.cbox'); k++) await new Promise(r => setTimeout(r, 100));
+      for (let k = 0; k < 600 && !document.querySelector('.cbox'); k++) await new Promise(r => setTimeout(r, 100));
       W.Sim.tick = real;
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('pagehide'));

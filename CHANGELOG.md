@@ -23,6 +23,7 @@ Save format 14. Companies saved earlier open in it; an earlier version cannot op
 - **A losing year** is judged on net income, after interest, depreciation and tax.
 - **The sea wears faster beside your piers and quays**, so sea defences matter more.
 - "A ultra container ship" is now "an ultra container ship".
+- **The clock keeps time on slow computers**, down to four frames a second. It used to fall behind below ten.
 
 ### Privacy
 

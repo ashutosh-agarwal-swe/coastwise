@@ -1209,12 +1209,12 @@ await section('Hiring ships out, demurrage and room on the quay, in the panels',
     };
   });
   const panel = () => p.evaluate(() => document.querySelector('#panel').innerText);
-  await p.waitForSelector('[data-hire]', { timeout: 30000 });
+  await p.waitForSelector('[data-hire]', { timeout: 60000 });
   check((await p.locator('[data-hire]').count()) === 3, 'a ship with a year in service shows three charters on offer');
   check(/you keep paying the crew \(\$[\d,]+ a month\)/.test(await panel()), 'and says who pays for what');
   await p.screenshot({ path: shot('t-charter-offer.png') });
   await p.click('[data-hire="12"]');
-  await p.waitForSelector('#recall', { timeout: 30000 });
+  await p.waitForSelector('#recall', { timeout: 60000 });
   check(
     /On charter until \w+ \d{4}, at \$[\d,]+ a month/.test(await panel()),
     'hired out: until when and for how much',
@@ -1230,7 +1230,7 @@ await section('Hiring ships out, demurrage and room on the quay, in the panels',
   );
   await p.screenshot({ path: shot('t-fleet.png') });
   await p.click('[data-recall]');
-  await p.waitForSelector('#ayes', { timeout: 30000 });
+  await p.waitForSelector('#ayes', { timeout: 60000 });
   check(/2 months' hire/.test(await p.textContent('#modal')), 'calling it back asks first, with the price');
   await p.click('#ayes');
   await p.waitForTimeout(500);
@@ -1239,7 +1239,7 @@ await section('Hiring ships out, demurrage and room on the quay, in the panels',
     'and brings it back',
   );
   await p.evaluate(([x, y]) => window.wakeline.select({ x, y }), ids.term);
-  await p.waitForSelector('#qlimit', { timeout: 30000 });
+  await p.waitForSelector('#qlimit', { timeout: 60000 });
   check(/Demurrage: \$[\d,]+ a month/.test(await panel()), 'a terminal with old cargo says what it is charged');
   await p.screenshot({ path: shot('t-quay.png') });
   await p.selectOption('#qlimit', '500');

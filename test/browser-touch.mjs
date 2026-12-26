@@ -152,7 +152,7 @@ await section(
         disabled: document.querySelector('#uk-new').disabled,
         label: document.querySelector('#uk-new').textContent,
       }));
-      const dl = p.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+      const dl = p.waitForEvent('download', { timeout: 60000 }).catch(() => null);
       await p.click('#uk-dl');
       const d = await dl;
       if (d) await d.cancel().catch(() => {});
@@ -901,7 +901,7 @@ await section(
           throw new Error('test crash');
         };
         // wait for the crash screen and its controls to be drawn, not a fixed time
-        for (let k = 0; k < 100 && !document.querySelector('#crash:not([hidden]) #crash-go'); k++)
+        for (let k = 0; k < 3000 && !document.querySelector('#crash:not([hidden]) #crash-go'); k++)
           await new Promise(r => setTimeout(r, 50));
         if (!document.querySelector('#crash-go')) {
           R.draw = R._d;
@@ -983,7 +983,7 @@ await section(
       });
       if (lost) {
         check(lost.lost, 'a lost graphics context stops the drawing');
-        const nav = p.waitForNavigation({ timeout: 8000 }).catch(() => null);
+        const nav = p.waitForNavigation({ timeout: 60000 }).catch(() => null);
         await p.evaluate(() => window.__lose.restoreContext());
         await nav;
         await p.waitForTimeout(1200);

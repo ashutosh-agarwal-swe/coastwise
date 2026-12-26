@@ -1323,7 +1323,7 @@ await section(
     await p.click('#panel [data-play="1"]');
     await p
       .waitForFunction(() => !window.wakeline.ui.busy && window.wakeline.state.companyName === 'First Line', null, {
-        timeout: 30000,
+        timeout: 60000,
       })
       .catch(() => {});
     await close();
@@ -1383,7 +1383,7 @@ await section(
     await p.evaluate(() => {
       window.wakeline.ui.paused = false;
     });
-    await p.waitForFunction(() => window.wakeline.ui.modal === 'over', null, { timeout: 20000 }).catch(() => {});
+    await p.waitForFunction(() => window.wakeline.ui.modal === 'over', null, { timeout: 60000 }).catch(() => {});
     const over = await p.evaluate(() => ({
       text: document.querySelector('#modal').innerText,
       best: JSON.parse(localStorage.getItem('wakeline-best') || '[]').length,
@@ -1485,3 +1485,43 @@ await section(
     await b.close();
   },
 );
+
+await section('The clock keeps time on a slow computer', async () => {
+  const b = await launch(),
+    c = await b.newContext({ viewport: { width: 1000, height: 700 } }),
+    errs = [];
+  // the page is told that a fifth of a second passes between frames, however long this machine takes over them
+  await c.addInitScript(() => {
+    const real = window.requestAnimationFrame.bind(window);
+    let at = 0;
+    window.__frames = 0;
+    window.requestAnimationFrame = f =>
+      real(() => {
+        window.__frames++;
+        f((at += 200));
+      });
+  });
+  const p = await c.newPage();
+  watchErrors(p, errs);
+  await p.goto(GAME_URL);
+  await ready(p, errs);
+  const ran = await p.evaluate(async () => {
+    const W = window.wakeline;
+    W.ui.modal = null;
+    document.querySelector('#modal').hidden = true;
+    W.ui.speed = 4;
+    W.ui.paused = false;
+    const n = window.__frames,
+      t = W.state.tick;
+    while (window.__frames < n + 20) await new Promise(r => setTimeout(r, 50));
+    W.ui.paused = true;
+    return (W.state.tick - t) / (window.__frames - n);
+  });
+  // 0.2 s at 4 times speed is 8 ticks of a tenth of a second
+  check(
+    ran > 7 && ran < 9,
+    `at five frames a second a game second lasts a second (${ran.toFixed(1)} ticks a frame of 8)`,
+  );
+  finish(errs);
+  await b.close();
+});
