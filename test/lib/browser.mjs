@@ -85,26 +85,32 @@ export async function launch() {
         return get.call(this, kind, kind === 'webgl2' ? { ...o, antialias: false } : o);
       };
     });
-    // SLOW_FRAME=1000 leaves about that many milliseconds between frames, now more and now less, with everything else at
-    // full speed. That is what a machine with no graphics card does, and it finds the checks that take a frame for granted.
+    // SLOW_FRAME=1000 makes a frame that draws the map take about that many milliseconds, now more and now less, with
+    // everything else, frames that draw nothing included, at full speed. That is what a machine with no graphics card
+    // does, and it finds the checks that take a frame for granted.
     const slow = +process.env.SLOW_FRAME || 0;
     if (slow)
       await c.addInitScript(ms => {
-        const real = window.requestAnimationFrame.bind(window);
-        let queue = [];
-        const next = () =>
-          setTimeout(
-            () =>
-              real(now => {
-                const due = queue; // as in a browser: all that was asked for before a frame runs in it
-                queue = [];
-                next();
-                for (const f of due) f(now);
-              }),
-            ms * (0.2 + 1.6 * Math.random()),
-          );
+        const real = window.requestAnimationFrame.bind(window),
+          gl = WebGL2RenderingContext.prototype;
+        let queue = [],
+          drew = false;
+        for (const k of ['drawArrays', 'drawElements', 'drawElementsInstanced']) {
+          const draw = gl[k];
+          gl[k] = function (...a) {
+            drew = true;
+            return draw.apply(this, a);
+          };
+        }
+        const run = now => {
+          const due = queue; // as in a browser: all that was asked for before a frame runs in it
+          queue = [];
+          drew = false;
+          for (const f of due) f(now);
+          setTimeout(() => real(run), drew ? ms * (0.2 + 1.6 * Math.random()) : 0);
+        };
         window.requestAnimationFrame = f => queue.push(f);
-        next();
+        real(run);
       }, slow);
     // the inner parts of the simulation that tests reach for, put beside what the page uses
     await c.addInitScript(() =>

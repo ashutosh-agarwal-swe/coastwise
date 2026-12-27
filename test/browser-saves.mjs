@@ -193,7 +193,9 @@ await section(
     await p.waitForTimeout(200);
     check(await p.evaluate(() => !!window[G].ui.sel), 'a one-finger tap inspects what is under it');
 
-    // crash screen: break the renderer for three frames
+    // crash screen: break the renderer while the game is paused and has been left alone, when it draws only now and then
+    await p.evaluate(() => (window[G].ui.paused = true));
+    await p.waitForTimeout(2000);
     await p.evaluate(() => {
       const R = window[G].R;
       R._draw = R.draw;

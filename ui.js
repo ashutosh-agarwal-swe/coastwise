@@ -5036,14 +5036,15 @@
     const t0 = performance.now(),
       n0 = perf.ticks || 0;
     try {
-      step(now);
-      crash.count = 0;
+      // only a frame that drew the map clears the count: paused and idle, most frames draw nothing, and would hide a
+      // renderer that fails every time
+      if (step(now)) crash.count = 0;
     } catch (e) {
       console.error(e);
       if (!crash.count) logError((e && e.stack) || e);
       crash.count++;
       if (crash.count >= 3 || (e && e.inSim))
-        showCrash(e); // the simulation failed, or three failed frames in a row: stop and protect the save
+        showCrash(e); // the simulation failed, or three frames with none drawn between: stop and protect the save
       else if (!ui.errShown) {
         ui.errShown = true;
         toast('bad', 'Something went wrong: ' + e.message);
@@ -5051,7 +5052,9 @@
     }
     perfFrame(performance.now() - t0, (perf.ticks || 0) - n0);
   }
+  // one frame: moves the game on and draws it. True when the map was drawn
   function step(now) {
+    let drew = false;
     const real = Math.max(0, (now - ui.last) / 1000),
       dt = Math.min(0.1, real);
     ui.last = now;
@@ -5098,6 +5101,7 @@
     if (!(ui.paused || ui.modal) || view !== ui.view || now - ui.touched < 1500 || now - ui.drawn > 100) {
       ui.drawn = now;
       R.draw(s, dt, ui.paused ? 1 : Math.min(1, ui.acc / 100), R.overlay === 'profit' ? routeProfitColor : null);
+      drew = true;
     }
     ui.view = view;
     updateLabels();
@@ -5115,6 +5119,7 @@
         renderToolbar();
       }
     }
+    return drew;
   }
   $('#panel').addEventListener('pointerdown', () => {
     ui.panelDown = true;
