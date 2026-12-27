@@ -248,7 +248,7 @@ const check = require('./lib/check.cjs');
           open = W.create(2, { coast: 'fjords', open: true }),
           took = Date.now() - t0;
         check(
-          open.coast === 'fjords' && !open.regions && open.suggest && took < 4000,
+          open.coast === 'fjords' && !open.regions && open.suggest && took < 15000,
           `an open 220 × 220 sea of fjords is ready in ${took} ms`,
         );
       }

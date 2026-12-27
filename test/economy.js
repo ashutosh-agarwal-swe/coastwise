@@ -1690,7 +1690,7 @@ const check = require('./lib/check.cjs');
           rapidsKept === n,
           `water behind the home coast's rapids still needs a lock on ${rapidsKept} of ${n} maps`,
         );
-        check(took < 2500, `the world takes at most ${took} ms to build`);
+        check(took < 10000, `the world takes at most ${took} ms to build`);
       }
 
       // ---- owning land

@@ -1,7 +1,18 @@
 // The world in the page: regions and the Land panel, pirates and the coast guard, kinds of coast and sea defences.
 // A section that throws is reported as a failure, its browsers are closed, and
 // the next one still runs.
-import { GAME_URL, check, finish, launch, ready, section, shot, watchErrors, replaceIfAsked } from './lib/browser.mjs';
+import {
+  GAME_URL,
+  check,
+  finish,
+  launch,
+  ready,
+  section,
+  shot,
+  watchErrors,
+  replaceIfAsked,
+  settled,
+} from './lib/browser.mjs';
 
 await section(
   "Regions: the Land panel, buying land while the game runs, the labels over land for sale, the inspector's note, an older autosave opening as the home coast, and the shore past the edge of the world.",
@@ -300,16 +311,7 @@ await section(
 
     const b = await launch(),
       errs = [];
-    const frames = (p, n = 2) =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = (p, n = 2) => settled(p, n);
     const p = await b.newPage({ viewport: { width: 1366, height: 800 } });
     watchErrors(p, errs);
     await p.route('**/fonts.googleapis.com/**', r => r.abort());
@@ -490,16 +492,7 @@ await section(
       window.wakeline.ui.modal = null;
       window.wakeline.ui.paused = true;
     });
-    const frames = n =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = n => settled(p, n);
 
     // ---- New sea: both switches on by default; a company started with erosion off has it off, and the choice is remembered
     await p.evaluate(() => window.wakeline.openPanel('menu'));

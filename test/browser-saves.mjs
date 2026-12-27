@@ -2,7 +2,18 @@
 // A section that throws is reported as a failure, its browsers are closed, and
 // the next one still runs.
 import { readFileSync } from 'node:fs';
-import { GAME_URL, check, finish, launch, ready, section, shot, watchErrors, replaceIfAsked } from './lib/browser.mjs';
+import {
+  GAME_URL,
+  check,
+  finish,
+  launch,
+  ready,
+  section,
+  shot,
+  watchErrors,
+  replaceIfAsked,
+  settled,
+} from './lib/browser.mjs';
 
 await section(
   'Production hardening: save codes without CompressionStream, save files, full storage, the crash screen, a newer-version save, the performance overlay and touch gestures.',
@@ -383,6 +394,7 @@ await section(
         ')',
     );
     const fallback = await p.evaluate(async () => {
+      window.wakeline.ui.paused = true; // or a month's income arrives between making the code and comparing it
       const W = window.wakeline,
         code = await W.makeCode(),
         keep = window.DecompressionStream;
@@ -546,6 +558,8 @@ await section(
       W.openPanel('fleet');
       await new Promise(r => setTimeout(r, 800));
       W.openPanel('menu');
+      for (let k = 0; k < 600 && document.querySelector('#mk').disabled; k++)
+        await new Promise(r => setTimeout(r, 100));
       return document.querySelector('#mk') && !document.querySelector('#mk').disabled;
     });
     check(sc, 'opening another panel while the save code is made causes no error, and the button works again after');
@@ -565,7 +579,7 @@ await section(
         dl: document.querySelector('#crash-dl').disabled,
         text: document.querySelector('#crash-code').value,
       };
-      for (let k = 0; k < 100 && document.querySelector('#crash-dl').disabled; k++)
+      for (let k = 0; k < 3000 && document.querySelector('#crash-dl').disabled; k++)
         await new Promise(r => setTimeout(r, 20));
       const later = {
         dl: document.querySelector('#crash-dl').disabled,
@@ -594,8 +608,9 @@ await section(
       W.ui.paused = false;
       document.querySelector('#speed [data-v="4"]').click();
       W.perf.tpf.length = 0;
-      await new Promise(r => setTimeout(r, 1500));
-      return W.perf.tpf.slice(-30).reduce((a, v) => a + v, 0);
+      const sum = () => W.perf.tpf.slice(-30).reduce((a, v) => a + v, 0);
+      for (let k = 0; k < 600 && !sum(); k++) await new Promise(r => setTimeout(r, 100));
+      return sum();
     });
     check(tpf > 0, `with the tick sample list full, F3 still counts ticks per frame (${tpf} in the last 30 frames)`);
 
@@ -603,7 +618,7 @@ await section(
     const toasts = await p.evaluate(async () => {
       const W = window.wakeline;
       for (let k = 0; k < 30; k++) W.state.events.push({ t: 'info', msg: 'Note ' + k });
-      await new Promise(r => setTimeout(r, 300));
+      for (let k = 0; k < 600 && W.state.events.length; k++) await new Promise(r => setTimeout(r, 100)); // shown by a frame
       const now = W.ui.toastMap.size;
       W.start(W.Sim.create(4));
       return { now, after: W.ui.toastMap.size };
@@ -923,16 +938,7 @@ await section(
     watchErrors(p, errs);
     await p.goto(GAME_URL);
     await ready(p, errs);
-    const frames = n =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = n => settled(p, n);
     // New notifications go in at the top and old ones leave after a while, so "the last child" can be any of them. Wait
     // for a visible notification of the given kind whose text matches, whatever else is on screen, and return its text
     // (or, after the wait, every notification's text, for the failure message).
@@ -992,6 +998,7 @@ await section(
     await frames(2);
     await p.fill('#code', bad);
     await p.click('#ld');
+    const dmg = await toastMatching(/damaged/i, 'bad'); // read before anything else is waited for: it goes in a few seconds
     await frames(4);
     const now = await p.evaluate(() => ({
       name: window.wakeline.state.companyName,
@@ -1002,7 +1009,6 @@ await section(
       JSON.stringify(now) === JSON.stringify(before),
       'the damaged save is not loaded and the company on screen stays as it was',
     );
-    const dmg = await toastMatching(/damaged/i, 'bad');
     check(dmg.ok, 'the player is told the save is damaged: ' + dmg.text);
     // and again with nothing else on screen, then with an older notification already showing: the warning is found either way
     for (const older of [false, true]) {
@@ -1461,16 +1467,7 @@ await section(
 
     const b = await launch(),
       errs = [];
-    const frames = (p, n) =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = (p, n) => settled(p, n);
     const ctx = await b.newContext({ viewport: { width: 1366, height: 820 } });
     await ctx.route('**/fonts.googleapis.com/**', r => r.abort());
     const p = await ctx.newPage();
@@ -1752,7 +1749,7 @@ await section(
       W.ui.modal = null;
       document.querySelector('#modal').hidden = true;
       W.ui.paused = false;
-      for (let k = 0; k < 40 && W.ui.modal !== 'won'; k++) await new Promise(r => setTimeout(r, 100));
+      for (let k = 0; k < 600 && W.ui.modal !== 'won'; k++) await new Promise(r => setTimeout(r, 100));
       return {
         modal: W.ui.modal,
         text: document.querySelector('#modal').innerText,
@@ -2018,12 +2015,15 @@ await section(
       W.autosave();
       const key = Object.keys(localStorage).find(k => /^wakeline-save/.test(k) && k !== 'wakeline-save-owner'),
         before = localStorage.getItem(key);
-      s.money -= 12345;
-      W.ui.dirty = true;
       const real = W.Sim.tick;
       let n = 0;
       W.Sim.tick = st => {
-        if (++n === 1) throw new Error('a failure for the test');
+        if (++n === 1) {
+          // the change comes with the failure: made any sooner, the autosave would rightly keep it before the crash
+          s.money -= 12345;
+          W.ui.dirty = true;
+          throw new Error('a failure for the test');
+        }
         return real(st);
       };
       W.ui.paused = false;

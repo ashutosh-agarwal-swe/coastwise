@@ -1,7 +1,7 @@
 // Touch screens and small windows: gestures, confirm before spending, phones and tablets either way up, the first build at seven screen sizes.
 // A section that throws is reported as a failure, its browsers are closed, and
 // the next one still runs.
-import { GAME_URL, check, finish, launch, ready, section, shot, watchErrors } from './lib/browser.mjs';
+import { GAME_URL, check, finish, launch, ready, section, shot, watchErrors, settled } from './lib/browser.mjs';
 
 await section(
   "An autosave from a newer version, the help dialog, touch gestures that start as a tap, notifications over the map, hiding the First steps card, and the card's place on phones held either way.",
@@ -11,16 +11,7 @@ await section(
     // phones held either way.
 
     const b = await launch();
-    const frames = (p, n = 2) =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = (p, n = 2) => settled(p, n);
     const SAVE_KEY = 'wakeline-save-v2';
     const overlap = (a, c) => a && c && a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom;
     const errs = [];
@@ -156,12 +147,21 @@ await section(
       await p.click('#uk-dl');
       const d = await dl;
       if (d) await d.cancel().catch(() => {});
+      const said = await p
+        .waitForFunction(() => {
+          const t = [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ');
+          return /requested/.test(t) && t;
+        })
+        .then(
+          h => h.jsonValue(), // read at once: it is gone in a few seconds
+          () => '',
+        );
       await frames(p, 2);
       const afterDl = await p.evaluate(() => ({
         disabled: document.querySelector('#uk-new').disabled,
         label: document.querySelector('#uk-new').textContent,
-        toast: [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '),
       }));
+      afterDl.toast = said;
       await p.click('#uk-new', { force: true });
       await frames(p, 2);
       const stillHere = await p.evaluate(
@@ -693,16 +693,7 @@ await section(
 
     const b = await launch(),
       errs = [];
-    const frames = (p, n = 2) =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = (p, n = 2) => settled(p, n);
     const overlap = (a, c) => a && c && a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom;
     async function page(w, h, touch) {
       const ctx = await b.newContext({
@@ -948,7 +939,8 @@ await section(
         ext.loseContext();
         await new Promise(r => setTimeout(r, 200));
         ext.restoreContext();
-        await new Promise(r => setTimeout(r, 600));
+        for (let k = 0; k < 600 && W.ui.modal !== 'glost' && !window.__navigated; k++)
+          await new Promise(r => setTimeout(r, 100));
         Storage.prototype.setItem = set;
         const m = W.ui.modal,
           txt = document.querySelector('#modal').innerText;
@@ -1325,16 +1317,7 @@ await section(
 
     const b = await launch(),
       errs = [];
-    const frames = (p, n) =>
-      p.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = (p, n) => settled(p, n);
 
     // where the marked shore is on screen, what is under it, and where the dock starts
     const probe = p =>
@@ -1521,8 +1504,11 @@ await section(
       W.R.cam.x = g.ax + 0.5;
       W.R.cam.z = g.ay + 0.5;
       W.R.cam.dist = 30;
-      await wait();
-      await wait();
+      // the camera eases into its height, and until it is still the same point on screen is not the same place on the map
+      for (let k = 0, was = null; k < 60 && (k < 4 || Math.abs(W.R.cam.ty - was) > 0.0005); k++) {
+        was = W.R.cam.ty;
+        await wait();
+      }
       for (let dy = -60; dy <= 60; dy += 12)
         for (let dx = -60; dx <= 60; dx += 12) {
           const x = innerWidth / 2 + dx,

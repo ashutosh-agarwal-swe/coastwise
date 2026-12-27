@@ -1,7 +1,17 @@
 // The game in the page: a company from first build to routes, rivals and seasons, the sandbox, the inspector, overlays, locks, orders and scenarios.
 // A section that throws is reported as a failure, its browsers are closed, and
 // the next one still runs.
-import { GAME_URL, check, finish, launch, section, shot, watchErrors, replaceIfAsked } from './lib/browser.mjs';
+import {
+  GAME_URL,
+  check,
+  finish,
+  launch,
+  section,
+  shot,
+  watchErrors,
+  replaceIfAsked,
+  settled,
+} from './lib/browser.mjs';
 
 await section(
   'A company built and run in the page: terminals, a route clicked on the map, a save code, deliveries',
@@ -10,16 +20,7 @@ await section(
     const p = await (await b.newContext({ viewport: { width: 1366, height: 820 } })).newPage();
     const errs = watchErrors(p);
     // wait for n drawn frames, so the camera and picking reflect the last change
-    const frames = (pg, n) =>
-      pg.evaluate(
-        n =>
-          new Promise(r => {
-            let k = 0;
-            const f = () => (++k >= n ? r() : requestAnimationFrame(f));
-            requestAnimationFrame(f);
-          }),
-        n,
-      );
+    const frames = (pg, n) => settled(pg, n);
     await p.route('**/fonts.googleapis.com/**', r => r.abort());
     await p.goto(GAME_URL);
     await p.waitForTimeout(1500);
@@ -939,11 +940,7 @@ await section(
       c.z = y + 0.5;
       c.dist = 18;
     }, built);
-    const drawn = () =>
-      p.evaluate(
-        () =>
-          new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r())))),
-      );
+    const drawn = () => settled(p);
     await drawn();
     await drawn();
     const aim = await p.evaluate(([x, y]) => {
@@ -1119,21 +1116,37 @@ await section(
     await p.evaluate(() => {
       const s = window.wakeline.state,
         sh = s.ships[0];
-      sh.hold = 'tide';
       window.wakeline.ui.paused = true;
+      window.__was = { state: sh.state, hold: sh.hold, ships: s.ships.length };
+      sh.state = 'sail'; // by now it may have run aground, which is labelled first
+      sh.hold = 'tide';
       const c = window.wakeline.R.cam;
       c.x = sh.x;
       c.z = sh.y;
       c.dist = 25;
     });
-    await p.waitForTimeout(300);
-    check(
-      await p.evaluate(() =>
+    const labelled = await p
+      .waitForFunction(() =>
         [...document.querySelectorAll('.lbl.hold')].some(e => !e.hidden && /tide/.test(e.textContent)),
-      ),
-      'a ship waiting for the tide is labelled on the map',
-    );
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    const why = await p.evaluate(() => {
+      const W = window.wakeline,
+        sh = W.state.ships[0];
+      return JSON.stringify({
+        before: window.__was,
+        now: { state: sh.state, hold: sh.hold, paused: W.ui.paused, modal: W.ui.modal, dist: W.R.cam.dist },
+        labels: [...document.querySelectorAll('.lbl.hold')].map(e => (e.hidden ? '(hidden) ' : '') + e.textContent),
+      });
+    });
+    check(labelled, 'a ship waiting for the tide is labelled on the map ' + why);
     await p.evaluate(() => {
+      const sh = window.wakeline.state.ships[0];
+      sh.state = window.__was.state;
+      sh.hold = window.__was.hold;
       window.wakeline.ui.paused = false;
     });
     // goals: challenges; company: scenarios and sound

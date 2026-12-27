@@ -17,6 +17,26 @@ export { check };
 const pw = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 export const BROWSER = process.env.BROWSER || 'chromium';
 
+// Waits until the page has drawn at least so many more frames and the camera has come to rest (it eases into its height, a
+// little each frame). A pause in milliseconds says nothing about either on a machine that draws one frame a second.
+export async function settled(p, frames = 3) {
+  await Promise.race([
+    p
+      .evaluate(async frames => {
+        const height = () => (window.wakeline && window.wakeline.R && window.wakeline.R.cam.ty) || 0;
+        const t0 = performance.now();
+        for (let k = 1, was = height(); k <= frames + 40 || performance.now() - t0 < 3000; k++) {
+          await new Promise(r => requestAnimationFrame(r));
+          const now = height();
+          if (k >= frames && Math.abs(now - was) < 0.0005) return;
+          was = now;
+        }
+      }, frames)
+      .catch(() => {}), // the page went elsewhere meanwhile
+    new Promise(r => setTimeout(r, 180000).unref()),
+  ]);
+}
+
 // Browsers launched and not yet closed, so a section that stops halfway leaves none running.
 const live = new Set();
 export async function launch() {
@@ -47,6 +67,17 @@ export async function launch() {
     );
     // drawn at half size and without smoothed edges: with no graphics card that is three times as many frames a second,
     // and nothing here looks at single pixels
+    // every pause in the tests also waits for the picture to catch up
+    const make = c.newPage.bind(c);
+    c.newPage = async () => {
+      const p = await make(),
+        pause = p.waitForTimeout.bind(p);
+      p.waitForTimeout = async ms => {
+        await pause(ms);
+        await settled(p);
+      };
+      return p;
+    };
     await c.addInitScript(() => {
       Object.defineProperty(window, 'devicePixelRatio', { get: () => 0.5 });
       const get = HTMLCanvasElement.prototype.getContext;
@@ -54,16 +85,26 @@ export async function launch() {
         return get.call(this, kind, kind === 'webgl2' ? { ...o, antialias: false } : o);
       };
     });
-    // SLOW_FRAME=1000 makes every frame take that many milliseconds longer: what passes so passes on a slow test machine
+    // SLOW_FRAME=1000 leaves about that many milliseconds between frames, now more and now less, with everything else at
+    // full speed. That is what a machine with no graphics card does, and it finds the checks that take a frame for granted.
     const slow = +process.env.SLOW_FRAME || 0;
     if (slow)
       await c.addInitScript(ms => {
         const real = window.requestAnimationFrame.bind(window);
-        window.requestAnimationFrame = f =>
-          real(now => {
-            f(now);
-            for (const end = performance.now() + ms; performance.now() < end;);
-          });
+        let queue = [];
+        const next = () =>
+          setTimeout(
+            () =>
+              real(now => {
+                const due = queue; // as in a browser: all that was asked for before a frame runs in it
+                queue = [];
+                next();
+                for (const f of due) f(now);
+              }),
+            ms * (0.2 + 1.6 * Math.random()),
+          );
+        window.requestAnimationFrame = f => queue.push(f);
+        next();
       }, slow);
     // the inner parts of the simulation that tests reach for, put beside what the page uses
     await c.addInitScript(() =>
