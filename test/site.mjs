@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import check from './lib/check.cjs';
-import { root, HOME, toHtml } from '../scripts/site.mjs';
+import { root, HOME, stripTags, toHtml } from '../scripts/site.mjs';
 import { checkSite } from '../scripts/check-site.mjs';
 import { addDay } from '../scripts/visits.mjs';
 
@@ -96,9 +96,7 @@ await check.section('What search engines and shared links read', () => {
     faq['@type'] === 'FAQPage' && faq.mainEntity.length >= 6,
     `the guide answers ${faq.mainEntity.length} questions in a form machines read`,
   );
-  const guide = file('guide.html')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&quot;/g, '"');
+  const guide = stripTags(file('guide.html')).replace(/&quot;/g, '"');
   check(
     faq.mainEntity.every(q => guide.includes(q.name) && guide.includes(q.acceptedAnswer.text.slice(0, 40))),
     'and each answer is on the page too',
@@ -126,17 +124,26 @@ await check.section('Stamps, size and safety', () => {
     'only the site is published' + (stray.length ? ', but also ' + stray.join(', ') : ''),
   );
   const csp = /content="(default-src[^"]+)"/.exec(html)[1],
-    inline = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+    open = html.indexOf('<script>'),
+    close = html.indexOf('</script>', open),
+    inline = open >= 0 && close >= 0 ? html.slice(open + '<script>'.length, close) : '';
   check(
-    csp.includes(`'sha256-${createHash('sha256').update(inline).digest('base64')}'`),
+    open >= 0 && close > open && csp.includes(`'sha256-${createHash('sha256').update(inline).digest('base64')}'`),
     'the policy allows the one inline script by its hash',
   );
   check(/connect-src 'none'/.test(csp) && !/https?:/.test(csp), 'and no connection to anywhere else');
-  for (const f of PAGES.slice(1))
+  for (const f of PAGES.slice(1)) {
+    const page = file(f),
+      hasExecScript = page
+        .toLowerCase()
+        .split('<script')
+        .slice(1)
+        .some(s => !s.startsWith(' type="application/ld+json">'));
     check(
-      /default-src 'none'/.test(file(f)) && !/<script>|\son\w+=/.test(file(f)),
+      /default-src 'none'/.test(page) && !hasExecScript && !/\son\w+=/i.test(page),
       `${f}: a strict policy, and no script`,
     );
+  }
 });
 
 await check.section('Staging', () => {
@@ -195,7 +202,7 @@ await check.section('Counting visits', () => {
 });
 
 await check.section('The privacy page says what the laws ask of it', () => {
-  const text = counted.privacy.replace(/<[^>]+>/g, '');
+  const text = stripTags(counted.privacy);
   // GDPR article 13, Quebec's P-39.1 (3.1, 8, 8.2), PIPEDA principles 1, 2, 4.8 and 10, and both PIPAs
   for (const [what, re] of [
     ['who is responsible, and where they are', /the maker of Coastwise: Ashutosh Agarwal, in New Brunswick, Canada/],
