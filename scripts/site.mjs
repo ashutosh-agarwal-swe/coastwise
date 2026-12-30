@@ -21,21 +21,10 @@ const BLURB =
   'Run a shipping line on a living 3D coast: build ports, buy ships, dredge channels and ride the tides. Free, with nothing to install and no account.';
 
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-export function stripTags(html) {
-  let out = '';
-  let inTag = false;
-  for (let i = 0; i < html.length; i++) {
-    const ch = html[i];
-    if (ch === '<') inTag = true;
-    else if (ch === '>') inTag = false;
-    else if (!inTag) out += ch;
-  }
-  return out;
-}
 const slug = s =>
-  stripTags(s)
+  s
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/<[^>]+>|[^\p{L}\p{N}\s-]/gu, '')
     .trim()
     .replace(/\s/g, '-');
 

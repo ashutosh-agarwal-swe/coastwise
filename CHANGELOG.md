@@ -2,20 +2,6 @@
 
 Every older save opens in every version below.
 
-## 1.3.0 (2026-12-30)
-
-From the first round of player testing. Save format 14, as before: companies open in 1.2.0 and 1.3.0 alike.
-
-- **Change a route while it sails.** Routes › Change stops puts its stops in another order, adds one or takes one off, and shows the new round trip and profit first. Stops keep their orders, and ships sail on to where they were bound.
-- **Move ships to another route** for the same kind of ship, at no cost: several from the Routes panel, or one from its own panel. A new route can also open with a ship you already have. If the new route cannot sell what is aboard, the game says so before it is lost. Undo takes any of this back.
-- **Space always pauses.** A button kept the keyboard after you clicked it, so the next Space pressed that button again.
-- **The speed buttons stay put,** at the left end of the top bar. They used to slide by up to 138 pixels as the date and tide changed. The bar also keeps its height.
-- **The first card teaches every key and mouse button,** and ticks each one as you try it. H, or Controls on the First steps card, brings the list back.
-- **Sound settings,** from the speaker beside the speed buttons: a switch and a level each for the sea, wind and rain, birds, and buttons and news. M turns all sound off and on.
-- On tablets the top bar shows the whole date and tide, and leaves company value to the Finance panel.
-- A panel opens at its top, not as far down as the last one was scrolled.
-- A ship that runs aground at a stop its route has since lost floats off where it is.
-
 ## 1.2.0 (2026-12-26)
 
 Save format 14. Companies saved earlier open in it; an earlier version cannot open a company saved by this one.

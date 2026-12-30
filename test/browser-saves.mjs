@@ -1142,9 +1142,9 @@ await section(
     });
     await p.evaluate(t => window.wakeline.select(t), term);
     await frames(2);
-    // watch for the notification before clicking, and before waiting on frames: an info toast goes after 6 s
-    const [dem] = await Promise.all([toastMatching(/^Demolished\. Refunded \$[\d,]+\.$/, 'info'), p.click('#demo')]);
+    await p.click('#demo');
     await frames(2);
+    const dem = await toastMatching(/^Demolished\. Refunded \$[\d,]+\.$/, 'info');
     check(dem.ok, 'demolishing reports the refund, not a negative price: ' + dem.text);
 
     // ---- the ground worked out again only around changed corners matches the whole ground worked out at once

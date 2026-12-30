@@ -1,7 +1,0 @@
-# written by hand or by a tool, and read as they are
-*.md
-package-lock.json
-dist/
-test-output/
-_site/
-.live/
