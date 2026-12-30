@@ -1,0 +1,44 @@
+# Makes a release from a tag such as v1.0.0: tests that commit, attaches the offline zip, then has the site published.
+name: Release
+on:
+  push:
+    tags: ['v[0-9]*']
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Release
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # the tag reaches the shell only as a quoted variable, once it is known to be a plain version
+      - name: The tag is this version, and the commit is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Not a version tag" >&2; exit 1; }
+          test "v$(node -p "require('./package.json').version")" = "$TAG" || { echo "package.json has another version" >&2; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "This commit is not on main" >&2; exit 1; }
+      - run: npm run package
+      - name: Make the release and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/*.zip --title "Coastwise $TAG" --generate-notes --latest
+          gh workflow run site.yml --ref main

@@ -301,10 +301,23 @@
         right: var(--er);
         z-index: 4;
         display: flex;
-        align-items: center;
-        gap: 6px 14px;
+        flex-direction: column;
+        gap: 6px;
         padding: 6px 10px;
-        flex-wrap: wrap;
+      }
+      /* The speed and sound buttons come first, at the left edge, so nothing that changes its width is before them; the
+   figures have a line to themselves that never wraps, so the bar keeps its height as well. */
+      #top .bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-height: 36px;
+      }
+      .pin {
+        display: flex;
+        gap: 6px;
+        flex: none;
+        align-self: flex-start;
       }
       .brand {
         display: flex;
@@ -312,6 +325,110 @@
         line-height: 1.1;
         padding-right: 6px;
         border-right: 1px solid var(--line);
+        flex: 0 1000 290px; /* the name gives way before any figure does */
+        min-width: 100px;
+        white-space: nowrap;
+      }
+      .brand span {
+        line-height: 1.25;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .stats {
+        display: flex;
+        gap: 14px;
+        flex: 0 1 auto;
+      }
+      #sound {
+        width: 36px;
+        padding: 0;
+        display: grid;
+        place-items: center;
+      }
+      #sound svg {
+        width: 20px;
+        height: 20px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #sound .f {
+        fill: currentColor;
+      }
+      #sound .cross,
+      #sound.off .waves {
+        display: none;
+      }
+      #sound.off .cross {
+        display: inline;
+      }
+      .mixer {
+        margin: 10px 0;
+      }
+      .mixer td {
+        vertical-align: middle;
+      }
+      .mixer td:last-child {
+        width: 45%;
+      }
+      .mixer label.chk {
+        margin: 2px 0;
+      }
+      input[type='range']:disabled {
+        opacity: 0.4;
+      }
+      .edit {
+        margin-top: 8px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--paper2);
+      }
+      .edit ol {
+        margin: 6px 0;
+        padding-left: 20px;
+      }
+      .edit li > div {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin: 4px 0;
+      }
+      .edit li span {
+        flex: 1;
+      }
+      .edit li small {
+        color: var(--ink2);
+      }
+      .edit li .mini {
+        flex: none;
+        width: 32px;
+        padding: 0;
+      }
+      .ctls {
+        overflow: auto;
+      }
+      .ctls h3 {
+        margin: 8px 0 2px;
+        font-size: 13px;
+        color: var(--brasst);
+      }
+      .ctls .keys {
+        margin: 0 0 4px;
+        table-layout: fixed;
+      }
+      .ctls .keys td:first-child {
+        width: 33%;
+      }
+      .ctls .keys tr.tried td {
+        color: var(--ink2);
+      }
+      .ctls .keys tr.tried td:last-child::after {
+        content: ' ✓';
+        color: var(--good);
+        font-weight: 800;
       }
       #coname {
         font:
@@ -327,6 +444,7 @@
       }
       #speed {
         display: flex;
+        flex: none;
         border: 1px solid var(--line);
         border-radius: 8px;
         overflow: hidden;
@@ -351,6 +469,17 @@
         flex-direction: column;
         line-height: 1.1;
         white-space: nowrap;
+        min-width: 62px;
+        flex: none;
+      }
+      /* the last one gives way where the line is short: the Fleet panel has the rest */
+      .stats .stat:last-child {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+      .stats .stat:last-child b {
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .stat small {
         font-size: 11px;
@@ -377,9 +506,12 @@
         display: flex;
         flex-direction: column;
         gap: 3px;
-        min-width: 150px;
+        flex: 1 1 150px;
+        white-space: nowrap;
       }
       .ms small {
+        overflow: hidden;
+        text-overflow: ellipsis;
         font-size: 11px;
         color: var(--brasst);
         font-weight: 600;
@@ -403,9 +535,6 @@
       }
       .meter.bad i {
         background: var(--bad);
-      }
-      .grow {
-        flex: 1;
       }
       .btns {
         display: flex;
@@ -471,6 +600,27 @@
         display: flex;
         gap: 6px;
         margin-top: 4px;
+      }
+      /* the first card: every control, before the first step */
+      #guide.learn {
+        width: 330px;
+        max-width: calc(100vw - 20px);
+        max-height: calc(100vh - var(--hdr, 78px) - var(--dockh, 150px) - 24px);
+        overflow: hidden;
+      }
+      #guide.learn .ctls {
+        flex: 0 1 auto;
+      }
+      #guide.learn .keys {
+        font-size: 12.5px;
+        line-height: 1.25;
+      }
+      #guide.learn .keys td {
+        padding: 2px 4px;
+      }
+      #guide.learn > div {
+        flex: none;
+        align-items: center;
       }
       ol.ms2 li.done {
         text-decoration: line-through;
@@ -579,10 +729,31 @@
           min-height: 40px;
         }
       }
-      /* company value and fleet stay on portrait tablets; the milestone bar goes first */
-      @media (max-width: 900px) {
+      /* as the line gets shorter the milestone bar goes first and the date takes two lines, then company value goes (Finance
+   has it), then fleet */
+      @media (max-width: 1100px) {
         .hide-m {
           display: none !important;
+        }
+        .brand {
+          min-width: 150px;
+        }
+        #coname {
+          font-size: 16px;
+        }
+        #date {
+          white-space: normal;
+          line-height: 1.15;
+          height: 2.3em;
+        }
+      }
+      @media (max-width: 900px) {
+        .hide-t {
+          display: none !important;
+        }
+        #top .bar,
+        .stats {
+          gap: 10px;
         }
       }
       @media (max-width: 700px) {
@@ -595,13 +766,9 @@
           flex-wrap: nowrap;
           overflow-x: auto;
           scrollbar-width: none;
-          flex: 1 1 320px;
         }
         #top .btns > * {
           flex: none;
-        }
-        #top .grow {
-          display: none;
         }
       }
       /* short screens, such as a phone on its side: the card is a strip that steps aside while the tool tray is open
@@ -644,17 +811,27 @@
       /* phones: one scrolling row of panel buttons, a compact First steps strip that leaves the middle of the map clear
    (where Show me puts the place to build), panels that end above the dock, and a shorter tool explanation */
       @media (max-width: 600px) {
-        #top {
+        /* the name and date beside the buttons, on a fixed three lines; then the four figures, a quarter of the line each */
+        #top .bar {
+          flex-wrap: wrap;
           gap: 4px 10px;
         }
-        #top .btns {
-          flex-wrap: nowrap;
-          overflow-x: auto;
-          width: 100%;
-          scrollbar-width: none;
+        .brand {
+          flex: 1 1 60px;
+          min-width: 0;
+          border: 0;
+          padding: 0;
         }
-        #top .btns > * {
-          flex: none;
+        .stats {
+          flex: 1 1 100%;
+          gap: 6px;
+        }
+        .stat {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .stat b {
+          font-size: 14px;
         }
         #guide {
           left: var(--el);
@@ -1175,6 +1352,30 @@
         opacity: 0.55;
         cursor: default;
       }
+      .trayside .ship {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 230px;
+      }
+      .trayside .ship select {
+        font: inherit;
+        flex: 1;
+        min-width: 0;
+      }
+      .trayside .row {
+        max-width: 240px;
+      }
+      .edit .row select,
+      .trayside .ship select {
+        font: inherit;
+        color: inherit;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 3px 4px;
+        max-width: 100%;
+      }
       .trayside .est {
         font-weight: 700;
         font-size: 13px;
@@ -1507,23 +1708,41 @@
     <div id="labels"></div>
 
     <header id="top" class="card">
-      <div class="brand"><span id="coname">Coastwise Shipping</span><span id="date">Jan 2026</span></div>
-      <div id="speed" role="group" aria-label="Game speed">
-        <button data-v="p" aria-label="Pause" title="Pause (Space)">II</button
-        ><button data-v="1" class="on" aria-label="1× speed" title="Speed 1 (key 1)">1×</button
-        ><button data-v="2" aria-label="2× speed" title="Speed 2 (key 2)">2×</button
-        ><button data-v="4" aria-label="4× speed" title="Speed 4 (key 3)">4×</button>
+      <div class="bar">
+        <div class="pin">
+          <div id="speed" role="group" aria-label="Game speed">
+            <button data-v="p" aria-label="Pause" title="Pause or carry on (Space)">II</button
+            ><button data-v="1" class="on" aria-label="1× speed" title="Speed 1 (key 1)">1×</button
+            ><button data-v="2" aria-label="2× speed" title="Speed 2 (key 2)">2×</button
+            ><button data-v="4" aria-label="4× speed" title="Speed 4 (key 3)">4×</button>
+          </div>
+          <button
+            id="sound"
+            class="hb"
+            data-panel="sound"
+            aria-label="Sound settings"
+            title="Sound settings (M turns all sound off and on)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="f" d="M3 9v6h4l5 4V5L7 9z" />
+              <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" />
+              <path class="cross" d="M16 9l6 6M22 9l-6 6" />
+            </svg>
+          </button>
+        </div>
+        <div class="brand"><span id="coname">Coastwise Shipping</span><span id="date">Jan 2026</span></div>
+        <div class="stats">
+          <div class="stat"><small>Cash</small><b id="cash">$0</b></div>
+          <div class="stat"><small>Last month</small><b id="profit">not yet</b></div>
+          <div class="stat" title="Passengers carried"><small>Passengers</small><b id="paxn">0</b></div>
+          <div class="stat" title="Cargo delivered"><small>Cargo</small><b id="cargon">0</b></div>
+          <div class="stat hide-t"><small>Company value</small><b id="value">$0</b></div>
+          <div class="stat hide-s"><small>Fleet</small><b id="fleet">0</b></div>
+        </div>
+        <div class="ms hide-m">
+          <small id="msl">Next milestone</small><span class="meter"><i id="msbar" style="width: 0"></i></span>
+        </div>
       </div>
-      <div class="stat"><small>Cash</small><b id="cash">$0</b></div>
-      <div class="stat"><small>Last month</small><b id="profit">not yet</b></div>
-      <div class="stat" title="Passengers carried"><small>Passengers</small><b id="paxn">0</b></div>
-      <div class="stat" title="Cargo delivered"><small>Cargo</small><b id="cargon">0</b></div>
-      <div class="stat hide-s"><small>Company value</small><b id="value">$0</b></div>
-      <div class="stat hide-s"><small>Fleet</small><b id="fleet">0</b></div>
-      <div class="ms hide-m">
-        <small id="msl">Next milestone</small><span class="meter"><i id="msbar" style="width: 0"></i></span>
-      </div>
-      <span class="grow"></span>
       <div class="btns">
         <button class="hb" id="undo" disabled>Undo</button>
         <select id="ovl" aria-label="Map overlay">

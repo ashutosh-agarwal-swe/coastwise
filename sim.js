@@ -412,6 +412,7 @@
     }
     // 'a river ferry', 'an ultra container ship'
     const aName = S => (/^[aeiou]/i.test(S.name) ? 'an ' : 'a ') + S.name.toLowerCase();
+    const manyOf = S => S.name.replace(/y$/, 'ie') + 's'; // River ferries, Feeder ships
     const fuelShare = S => clamp(0.35 + S.speed * 0.5, 0.45, 0.7);
     // how hard a route's ships are driven: fuel burned an hour goes up with about the cube of speed
     const PACES = [
@@ -4803,7 +4804,7 @@
         return { err: 'A route needs terminals that exist' };
       if (!soldHere(s, S))
         return {
-          err: `${S.name}s are sold only on the ${S.coasts.map(c => COASTS[c].name.toLowerCase()).join(' or ')} coast`,
+          err: `${manyOf(S)} are sold only on the ${S.coasts.map(c => COASTS[c].name.toLowerCase()).join(' or ')} coast`,
         };
       if (stops.length < 2 || new Set(stops).size < 2) return { err: 'A route needs at least two different terminals' };
       if (stops.some((id, k) => id === stops[(k + 1) % stops.length]))
@@ -4850,6 +4851,7 @@
     function shortName(t) {
       return t.builtin ? t.name : t.name.replace(/ (Pier|Docks|Shipyard)( \d+)?$/, '');
     }
+    const routeName = (s, stops) => shortName(termById(s, stops[0])) + ' – ' + shortName(termById(s, stops[1]));
     function createRoute(s, stops, shipType) {
       const plan = routePlan(s, stops, shipType);
       if (plan.err) return fail(plan.err);
@@ -4859,7 +4861,7 @@
         stops: stops.slice(),
         shipType,
         color: ROUTE_COLORS.find(c => !used.has(c)) || ROUTE_COLORS[s.routes.length % ROUTE_COLORS.length],
-        name: shortName(termById(s, stops[0])) + ' – ' + shortName(termById(s, stops[1])),
+        name: routeName(s, stops),
         len: plan.len,
         income: 0,
         cost: 0,
@@ -4880,7 +4882,8 @@
     function defaultOrder() {
       return { full: false, maxWait: 10, load: null, unload: null };
     }
-    const ORDER0 = defaultOrder();
+    const ORDER0 = defaultOrder(),
+      STOPS_MOST = 12; // stops on one route when it is changed
     function orderOf(r, si) {
       return (r && r.orders && r.orders[si]) || ORDER0;
     }
@@ -4919,6 +4922,143 @@
       const n = s.ships.filter(x => x.route === r.id && !x.charter).length;
       return n >= 2 && r.lap ? r.lap / n : 0;
     }
+    // the berth, the queue or the lock a ship is taking up, given back
+    function clearPlace(s, id) {
+      for (const t of s.terms) {
+        t.docked = t.docked.filter(i => i !== id);
+        t.queue = t.queue.filter(i => i !== id);
+      }
+      for (const lk of s.locks || []) lk.queue = lk.queue.filter(i => i !== id);
+    }
+    // whether a ship calling at these stops, under these orders, would ever unload what it carries in one lot
+    function sellsAt(s, stops, orders, pk) {
+      return stops.some((id, k) => {
+        const t = termById(s, id),
+          un = orders && orders[k] && orders[k].unload;
+        return t && id !== pk.from && accepts(s, t, pk.c) && (!un || un.includes(pk.c));
+      });
+    }
+    // Moving a ship to another route. Why it cannot go, or null.
+    function moveCheck(s, sh, r) {
+      if (!sh) return 'No such ship';
+      if (!r) return 'No such route';
+      if (sh.route === r.id) return `${sh.name} already sails the ${r.name} route`;
+      if (sh.type !== r.shipType)
+        return `The ${r.name} route is for ${manyOf(SHIPS[r.shipType]).toLowerCase()}, and ${sh.name} is ${aName(SHIPS[sh.type])}`;
+      if (sh.seized) return `Pirates hold ${sh.name}: pay its ransom or have a coast guard ship free it first`;
+      if (sh.charter) return `${sh.name} is on charter: call it back before moving it`;
+      if (sh.leaving) return `${sh.name} is about to leave on charter: keep it instead, then move it`;
+      if (sh.state === 'aground') return `${sh.name} is aground: wait until it floats`;
+      if (entryStop(s, sh, r) < 0) return `${sh.name} has no channel from where it is to the ${r.name} route`;
+      return null;
+    }
+    // the stop of a route that is the shortest sail from where a ship is, or -1 when it can reach none of them
+    function entryStop(s, sh, r) {
+      const d = SHIPS[sh.type].draft,
+        from = tileOf(sh);
+      let best = -1,
+        bl = Infinity;
+      r.stops.forEach((id, k) => {
+        const t = termById(s, id),
+          p = t && findPath(s, from, t.berth, d);
+        if (!p) return;
+        const len = pathLength(p);
+        if (len < bl) {
+          bl = len;
+          best = k;
+        }
+      });
+      return best;
+    }
+    // how much of what a ship carries no stop of a route would take: it is lost when the ship moves there
+    function moveLoss(s, sh, r) {
+      return Math.round(sh.cargo.reduce((a, pk) => a + (sellsAt(s, r.stops, r.orders, pk) ? 0 : pk.amt), 0));
+    }
+    // The ships to send when a number of them is to leave one route for another: those that would lose least first.
+    function shipsToMove(s, fromId, toId, n) {
+      const r = routeById(s, toId);
+      if (!r) return [];
+      return s.ships
+        .filter(sh => sh.route === fromId && !moveCheck(s, sh, r))
+        .map(sh => ({ sh, lost: moveLoss(s, sh, r), aboard: cargoOnBoard(sh) }))
+        .sort((a, b) => a.lost - b.lost || a.aboard - b.aboard || a.sh.id - b.sh.id)
+        .slice(0, n);
+    }
+    // A ship goes to another route at once, from where it is, with whatever that route can sell still aboard. It is not a
+    // new ship there, so a route rivals have found neglected stays so: moving ships to and fro would be a free way out.
+    function moveShip(s, sid, rid) {
+      const sh = shipById(s, sid),
+        r = routeById(s, rid),
+        why = moveCheck(s, sh, r);
+      if (why) return fail(why);
+      const lost = moveLoss(s, sh, r),
+        from = tileOf(sh);
+      clearPlace(s, sh.id);
+      sh.cargo = sh.cargo.filter(pk => sellsAt(s, r.stops, r.orders, pk));
+      sh.route = r.id;
+      sh.si = entryStop(s, sh, r);
+      Object.assign(sh, { state: 'sail', dock: 0, wait: 0, fullWait: 0, ttWait: 0, lapStart: null });
+      sh.piloted = termById(s, r.stops[sh.si]).berth === from; // already alongside: no second pilot
+      replanShip(s, sh);
+      s.dirty.objects = true;
+      return { ok: true, ship: sh, route: r, lost };
+    }
+    // Changing a route's stops: their order, one more, one fewer. A list of { id, was }: the terminal, and where it stands
+    // in the route now, so its orders go with it (was is null for a new stop). What the change would come to, or err.
+    function planStops(s, rid, list) {
+      const r = routeById(s, rid);
+      if (!r) return { err: 'No such route' };
+      const most = Math.max(STOPS_MOST, r.stops.length);
+      if (!Array.isArray(list) || list.length > most) return { err: `A route can have at most ${most} stops` };
+      const used = new Set();
+      for (const e of list) {
+        if (!e || typeof e !== 'object') return { err: 'No such stop' };
+        if (e.was == null) continue;
+        if (r.stops[e.was] !== e.id || used.has(e.was)) return { err: 'The route has changed: start again' };
+        used.add(e.was);
+      }
+      const stops = list.map(e => e.id),
+        plan = routePlan(s, stops, r.shipType);
+      if (plan.err) return plan;
+      const orders = list.map(e => (e.was == null ? defaultOrder() : { ...orderOf(r, e.was) }));
+      let lost = 0;
+      for (const sh of s.ships)
+        if (sh.route === rid)
+          for (const pk of sh.cargo)
+            if (!sellsAt(s, stops, orders, pk) && sellsAt(s, r.stops, r.orders, pk)) lost += pk.amt;
+      return { stops, orders, len: plan.len, lost: Math.round(lost) };
+    }
+    function setStops(s, rid, list) {
+      const r = routeById(s, rid),
+        plan = planStops(s, rid, list);
+      if (plan.err) return fail(plan.err);
+      // where each stop has gone: its place now, or for one that is dropped, that of the next one kept
+      const at = new Map(list.map((e, k) => [e.was, k])),
+        kept = r.stops.some((_, k) => at.has(k));
+      for (const sh of s.ships) {
+        if (sh.route !== rid) continue;
+        const gone = !at.has(sh.si);
+        if (gone) {
+          let k = sh.si;
+          while (kept && !at.has(k)) k = (k + 1) % r.stops.length;
+          sh.si = kept ? at.get(k) : 0;
+        } else sh.si = at.get(sh.si);
+        sh.cargo = sh.cargo.filter(pk => sellsAt(s, plan.stops, plan.orders, pk) || !sellsAt(s, r.stops, r.orders, pk));
+        sh.lapStart = null; // this round was begun on the old route: it is not a measure of the new one
+        if (!gone || sh.charter || sh.seized || sh.state === 'aground') continue;
+        clearPlace(s, sh.id);
+        Object.assign(sh, { state: 'sail', dock: 0, wait: 0, fullWait: 0, ttWait: 0, piloted: false });
+        sh.path = null;
+      }
+      r.stops = plan.stops;
+      r.orders = plan.orders;
+      r.len = plan.len;
+      r.name = routeName(s, r.stops);
+      delete r.lap;
+      for (const sh of s.ships) if (sh.route === rid && sh.state === 'sail' && !sh.path) replanShip(s, sh);
+      s.dirty.objects = true;
+      return { ok: true, route: r, lost: plan.lost };
+    }
     function deleteRoute(s, rid) {
       const r = routeById(s, rid);
       if (!r) return fail('No such route');
@@ -4953,7 +5093,7 @@
       const S = SHIPS[r.shipType];
       if (!soldHere(s, S))
         return fail(
-          `${S.name}s are sold only on the ${S.coasts.map(c => COASTS[c].name.toLowerCase()).join(' or ')} coast`,
+          `${manyOf(S)} are sold only on the ${S.coasts.map(c => COASTS[c].name.toLowerCase()).join(' or ')} coast`,
         );
       if (!unlockedAt(s, S.unlock))
         return fail(S.name + ' unlocks after ' + S.unlock.toLocaleString('en-US') + ' units delivered');
@@ -5072,7 +5212,12 @@
         if (--sh.aground <= 0) {
           sh.state = 'sail';
           const t = termById(s, r.stops[sh.si]);
-          if (t) tryArrive(s, sh, t);
+          if (t && tileOf(sh) === t.berth) tryArrive(s, sh, t);
+          else {
+            // its route no longer calls here
+            sh.piloted = false;
+            replanShip(s, sh);
+          }
         }
         return;
       }
@@ -10624,6 +10769,13 @@
       companyValue,
       create,
       createRoute,
+      moveCheck,
+      moveLoss,
+      moveShip,
+      shipsToMove,
+      planStops,
+      setStops,
+      STOPS_MOST,
       dateStr,
       DEEP_BERTH_COST,
       DEEP_BERTH_UNLOCK,
@@ -10729,6 +10881,7 @@
       runMult,
       SAVE_VERSION,
       aName,
+      manyOf,
       cancelCharter,
       channelPlan,
       creditLimit,

@@ -68,6 +68,9 @@
     toastMap: new Map(),
     labels: new Map(),
     news: [],
+    tried: new Set(), // the controls used so far, for the first card of First steps
+    tabbed: false, // whether the keyboard focus was moved with Tab since the last click
+    edit: null, // the route being changed in the Routes panel: its stops, or its ships
     letters: true, // single-key shortcuts (Q, E, 1, 2, 3, B and so on)
   };
   try {
@@ -316,8 +319,8 @@
         })
         .join('') +
       (cat.id === 'route' && ui.route
-        ? `<div class="trayside"><span>${ui.route.stops.length} stop${ui.route.stops.length === 1 ? '' : 's'} picked</span>${routeEstimateHtml()}
-      <span class="row"><button id="rfin" class="mini primary" ${ui.route.stops.length < 2 ? 'disabled' : ''}>Open route + buy ship</button><button id="rcan" class="mini">Clear</button></span></div>`
+        ? `<div class="trayside"><span>${ui.route.stops.length} stop${ui.route.stops.length === 1 ? '' : 's'} picked</span>${routeEstimateHtml()}${spareHtml()}
+      <span class="row"><button id="rfin" class="mini primary" ${ui.route.stops.length < 2 ? 'disabled' : ''}>${sparePick() ? 'Open route + move ship' : 'Open route + buy ship'}</button><button id="rcan" class="mini">Clear</button></span></div>`
         : '') +
       (cat.id === 'guard' && ui.guard
         ? `<div class="trayside">${escortPick()}<span>${ui.guard.escort != null ? 'Sails with the ships of that route' : ui.guard.area != null ? 'Patrol around the marked water' : ui.guard.posts.length ? `Posted between ${ui.guard.posts.length} port${ui.guard.posts.length === 1 ? '' : 's'}` : 'No ports or water picked'}</span>
@@ -342,6 +345,12 @@
     });
     const rf = $('#rfin');
     if (rf) rf.onclick = finishRoute;
+    const rs = $('#rship');
+    if (rs)
+      rs.onchange = () => {
+        ui.route.from = +rs.value || null;
+        renderToolbar();
+      };
     const rd = $('#rdig');
     if (rd)
       rd.onclick = () => {
@@ -675,7 +684,7 @@
       txt ||
       (TOUCH
         ? 'Tap to use the tool; two fingers pan, pinch to zoom and twist to turn. Start with Build below, then Routes.'
-        : 'Q and E rotate, R and F tilt, the wheel zooms, WASD pans; Tab to the map to use the arrow keys and Enter instead of the mouse. Start with Build in the dock below, then Routes next to it.');
+        : 'Space pauses, WASD moves the map, Q and E turn it, R and F tilt it, the wheel zooms. H lists every control. Start with Build in the dock below, then Routes next to it.');
   }
 
   // a tool that spends or demolishes on touch: two taps (or a tap and Confirm), and a status line of fixed height for it,
@@ -718,6 +727,7 @@
     if (e.button !== 0) return;
     const tile = R.pick(s, e.clientX, e.clientY);
     if (!tile) return;
+    tried('m-left');
     useTool(tile);
   });
   // what a click (or Enter, with the keyboard cursor) on a tile does with the current tool
@@ -727,6 +737,14 @@
       if (ui.cat) {
         ui.cat = null;
         renderToolbar();
+      }
+      // while a route's stops are being changed, a click on a terminal its ships can use adds it
+      const r = ui.panel === 'routes' && ui.edit && ui.edit.mode === 'stops' && Sim.routeById(s, ui.edit.id),
+        stop = r && termAtTile(tile.x, tile.y);
+      if (stop && stop.type !== 'depot') {
+        if (stopChoices(r).includes(stop)) addToEdit(stop.id);
+        else toast('warn', `${Sim.aName(SHIPS[r.shipType]).replace(/^a/, 'A')} cannot call at ${stop.name}`);
+        return;
       }
       const sh = Sim.shipNear(s, tile.fx, tile.fz),
         bt = Sim.pirateNear(s, tile.fx, tile.fz);
@@ -798,6 +816,7 @@
         dy = e.clientY - ui.cam.y;
       ui.cam.x = e.clientX;
       ui.cam.y = e.clientY;
+      if (dx || dy) tried(ui.cam.b === 2 ? 'm-right' : 'm-middle');
       if (ui.cam.b === 2) {
         R.cam.yaw -= dx * 0.006;
         R.cam.pitch = clamp(R.cam.pitch + dy * 0.005, 0.25, 1.5);
@@ -824,6 +843,7 @@
     const d = ui.drag,
       end = ui.hover || d.start;
     ui.drag = null;
+    tried('m-drag');
     if (ui.tool.kind === 'dredge')
       act('dredging', () => Sim.dredge(s, Sim.rectTiles(d.start.x, d.start.y, end.x, end.y), ui.tool.arg), 'Dredged');
     if (ui.tool.kind === 'fill')
@@ -869,8 +889,9 @@
     );
   addEventListener(
     'keydown',
-    () => {
+    e => {
       ui.lastInput = 'key';
+      if (e.key === 'Tab') ui.tabbed = true; // going round the controls with the keyboard
     },
     true,
   );
@@ -878,6 +899,7 @@
     'pointerdown',
     () => {
       ui.lastInput = 'pointer';
+      ui.tabbed = false;
     },
     true,
   );
@@ -913,6 +935,7 @@
       e.preventDefault();
       const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
       R.cam.dist = clamp(R.cam.dist * Math.pow(1.0012, clamp(dy, -600, 600)), 5, 150);
+      tried('m-wheel');
     },
     { passive: false },
   );
@@ -1000,6 +1023,7 @@
         R.cam.yaw -= da;
         ui.follow = null; // moving the camera by hand stops following a ship, as it does with a mouse
         gesture = g;
+        tried('t-two');
         return;
       }
       if (pendingTouch && pendingTouch.id === e.pointerId) {
@@ -1049,6 +1073,7 @@
           } else {
             ui.armed = null;
             ui.armedTile = null;
+            tried('t-tap');
             replay('pointerdown', e);
             replay('pointerup', e);
           }
@@ -1132,9 +1157,11 @@
     );
   }
   $('#tiltup').onclick = () => {
+    tried('t-tilt');
     R.cam.pitch = clamp(R.cam.pitch + 0.15, 0.25, 1.5);
   };
   $('#tiltdn').onclick = () => {
+    tried('t-tilt');
     R.cam.pitch = clamp(R.cam.pitch - 0.15, 0.25, 1.5);
   };
   function pan(dx, dz) {
@@ -1256,10 +1283,27 @@
     if (ui.panel) renderPanel(true);
   }
   window.addEventListener('keydown', e => {
+    const TEXT_BOX =
+      'textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"])';
     if (!R) return; // no graphics: the game never started (see the WebGL2 message)
-    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    const on = q => !!e.target.closest && e.target.closest(q);
+    // Space pauses wherever the last click was. A button keeps the focus after a click, and would take the next Space as
+    // another press of itself. It does so only for someone who reached it with Tab, and boxes for text always keep it.
+    if (e.key === ' ' && !(e.ctrlKey || e.metaKey || e.altKey) && !ui.modal && !crash.shown && !on(TEXT_BOX))
+      if (!(ui.tabbed && on('button, a, [role="button"], summary, input, select'))) {
+        e.preventDefault();
+        ui.spaceDown = true; // Firefox presses a focused button when the key comes up
+        if (!e.repeat) {
+          setPaused(!ui.paused); // a held key repeats: only the first press counts
+          tried('k-space');
+        }
+        return;
+      }
+    if (on(TEXT_BOX + ', select')) return;
+    if (on('input[type="range"]') && /^(Arrow|Home|End|Page)/.test(e.key)) return; // the arrows move the slider
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
       e.preventDefault();
+      tried('k-undo');
       undoLast();
       return;
     }
@@ -1270,6 +1314,10 @@
     // a drafted route, pause the game or anything else bound to the key
     if ((k === ' ' || k === 'enter') && e.target.closest && e.target.closest('button, a, [role="button"], summary'))
       return;
+    if (ui.modal === 'controls' && (k === 'h' || k === '?')) {
+      closeModal();
+      return;
+    }
     if (ui.modal && k !== 'escape') return;
     // only when the map was reached with the keyboard (Tab): clicking the map focuses it too, and then Enter still
     // finishes a route and the arrows still pan
@@ -1282,6 +1330,7 @@
       }
       if (k === 'enter') {
         e.preventDefault();
+        tried('k-map');
         if (ui.drag) finishDrag();
         else if (ui.hover) useTool(ui.hover);
         return;
@@ -1289,12 +1338,14 @@
     }
     if (k.length === 1 && k !== ' ' && !ui.letters) return; // switched off under Company › Controls
     ui.keys.add(k);
-    if (k === ' ') {
-      e.preventDefault();
-      if (!e.repeat) setPaused(!ui.paused);
-    } // a held key repeats: only the first press toggles
-    else if (k === '1' || k === '2' || k === '3') setSpeed([1, 2, 4][+k - 1]);
-    else if (k === 'escape') {
+    if (TRIED_BY[k]) tried(TRIED_BY[k]);
+    if (k === '1' || k === '2' || k === '3') setSpeed([1, 2, 4][+k - 1]);
+    else if (k === 'm') {
+      if (!e.repeat) muteAll(!audio.muted);
+    } else if (k === 'h' || k === '?') {
+      showControls();
+      ui.keys.clear();
+    } else if (k === 'escape') {
       if (ui.panel && !ui.modal && !ui.cat && !ui.drag && !ui.follow && ui.tool.kind === 'inspect') openPanel(null);
       ui.drag = null;
       ui.cat = null;
@@ -1308,7 +1359,13 @@
     } else if (k === 'enter' && ui.route && ui.route.stops.length >= 2) finishRoute();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   });
-  window.addEventListener('keyup', e => ui.keys.delete(e.key.toLowerCase()));
+  window.addEventListener('keyup', e => {
+    ui.keys.delete(e.key.toLowerCase());
+    if (e.key === ' ' && ui.spaceDown) {
+      ui.spaceDown = false;
+      e.preventDefault();
+    }
+  });
   // focus lost or the page hidden mid-touch (a call, the app switcher): the browser may never send the lift or cancel
   // for fingers that were down, so they are forgotten here, or the next tap would be read as part of an old pinch
   function forgetTouches() {
@@ -1450,22 +1507,24 @@
     updateHover(tile);
   }
   function drawDraft() {
-    const st = ui.route ? ui.route.stops : [],
-      pts = [],
-      d = ui.route ? SHIPS[ui.route.ship].draft : 1;
+    const st = ui.route ? ui.route.stops : [];
+    R.draftLine = lineThrough(st, ui.route ? SHIPS[ui.route.ship].draft : 1, (a, b) =>
+      toast('warn', `No channel from ${a.name} to ${b.name} for ${Sim.aName(SHIPS[ui.route.ship])}`),
+    );
+    markChannel();
+  }
+  // the course from stop to stop, as points to draw on the water; noWay is told of a leg with no channel
+  function lineThrough(st, draft, noWay) {
+    const pts = [];
     for (let k = 1; k < st.length; k++) {
       const a = Sim.termById(s, st[k - 1]),
         b = Sim.termById(s, st[k]);
       if (!a || !b) continue;
-      const p = Sim.findPath(s, a.berth, b.berth, d);
-      if (!p) {
-        toast('warn', `No channel from ${a.name} to ${b.name} for ${Sim.aName(SHIPS[ui.route.ship])}`);
-        continue;
-      }
-      for (const t of p) pts.push((t % N) + 0.5, 0.12, ((t / N) | 0) + 0.5);
+      const p = Sim.findPath(s, a.berth, b.berth, draft);
+      if (p) for (const t of p) pts.push((t % N) + 0.5, 0.12, ((t / N) | 0) + 0.5);
+      else if (noWay) noWay(a, b);
     }
-    R.draftLine = pts;
-    markChannel();
+    return pts;
   }
   // shows where the channel on offer would be dredged
   function markChannel() {
@@ -1538,17 +1597,42 @@
     select({ boat: r.guard.id });
     refreshTop();
   }
+  // a new route can start with a ship from another route of the same kind instead of a new one
+  function spareRoutes() {
+    const has = new Map();
+    for (const sh of s.ships)
+      if (sh.type === ui.route.ship && !sh.seized && !sh.charter && !sh.leaving)
+        has.set(sh.route, (has.get(sh.route) || 0) + 1);
+    return s.routes.filter(r => has.has(r.id)).map(r => ({ r, n: has.get(r.id) }));
+  }
+  const sparePick = () => spareRoutes().find(x => x.r.id === ui.route.from);
+  function spareHtml() {
+    const list = spareRoutes();
+    if (!list.length) return '';
+    return `<label class="ship">Ship <select id="rship"><option value="">Buy a new one, ${money(Sim.shipPrice(s, ui.route.ship))}</option>${list.map(({ r, n }) => `<option value="${esc(r.id)}" ${ui.route.from === r.id ? 'selected' : ''}>Move one from ${esc(r.name)} (${n})</option>`).join('')}</select></label>`;
+  }
   function finishRoute() {
     const rt = ui.route;
     if (!rt || rt.stops.length < 2) return;
+    const from = sparePick();
     let b;
     const r = act('opening a route', () => {
       const made = Sim.createRoute(s, rt.stops, rt.ship);
-      if (made.ok) b = Sim.buyShip(s, made.route.id);
+      if (made.ok && from) {
+        const [pick] = Sim.shipsToMove(s, from.r.id, made.route.id, 1);
+        b = pick
+          ? Sim.moveShip(s, pick.sh.id, made.route.id)
+          : { ok: false, msg: `no ship of ${from.r.name} can reach it` };
+      } else if (made.ok) b = Sim.buyShip(s, made.route.id);
       return made;
     });
     if (!r.ok) return;
     if (!b.ok) toast('warn', 'Route opened, but no ship yet: ' + b.msg);
+    else if (from)
+      toast(
+        'good',
+        `Route ${r.route.name} opened with ${b.ship.name} from ${from.r.name}.${b.lost ? ` It lost ${units(b.lost)} aboard that this route does not buy; Undo puts them back.` : ''}`,
+      );
     else toast('good', `Route ${r.route.name} opened with ${Sim.aName(SHIPS[rt.ship])} (${money(b.cost)}).`);
     rt.stops = [];
     R.draftLine = null;
@@ -1614,6 +1698,7 @@
       (s.rivalShips && s.rivalShips.length && Sim.marketShare(s) != null
         ? ` · ${Math.round(Sim.marketShare(s) * 100)}% share`
         : '');
+    $('#fleet').title = $('#fleet').textContent;
     const m = Sim.MILESTONES[s.milestone],
       prev = s.milestone ? Sim.MILESTONES[s.milestone - 1].at : 0;
     $('#msl').textContent = m
@@ -1809,6 +1894,7 @@
     chains: chainsPanel,
     land: landPanel,
     menu: menuPanel,
+    sound: soundPanel,
     inspect: inspectPanel,
   };
   document
@@ -1821,7 +1907,10 @@
       b.classList.toggle('on', b.dataset.panel === name);
       b.setAttribute('aria-expanded', b.dataset.panel === name);
     });
-    if (name !== 'routes') R.selRoute = null;
+    if (name !== 'routes') {
+      R.selRoute = null;
+      endEdit();
+    }
     syncLines();
     const p = $('#panel');
     if (!name) {
@@ -1842,7 +1931,9 @@
       }
     }
     p.hidden = false;
+    const other = ui.panelFor !== name;
     renderPanel(true);
+    if (other) p.scrollTop = 0; // another panel starts at its top, not as far down as the last one was
   }
   function unfoldTray() {
     const cat = ui.foldedCat && CATS.find(c => c.id === ui.foldedCat);
@@ -1958,9 +2049,9 @@
   }
   // what one more ship would bring in, worked out again each month and whenever the route's ships change
   const worths = new Map();
-  function addWorth(r, waiting) {
+  function worthOf(r) {
     const n = s.ships.filter(x => x.route === r.id).length,
-      key = `${s.seed}|${s.month}|${s.ships.length}|${n}|${r.pace ?? 1}|${s.routes.length}`,
+      key = `${s.seed}|${s.month}|${s.ships.length}|${n}|${r.pace ?? 1}|${s.routes.length}|${r.stops.join()}`,
       had = worths.get(r.id);
     let w = had && had.key === key && had.s === s ? had.w : undefined;
     if (w === undefined) {
@@ -1968,6 +2059,10 @@
       if (worths.size > 400) worths.clear();
       worths.set(r.id, { key, s, w });
     }
+    return w;
+  }
+  function addWorth(r, waiting) {
+    const w = worthOf(r);
     if (w == null) return '';
     const years = Sim.shipPrice(s, r.shipType) / Math.max(1, w * 12);
     return `<div class="cap">${w >= 1 ? `One more ship would add about <b class="up">${money(w)}</b> a month, its price back in ${years < 1.5 ? `${Math.max(1, Math.round(years * 12))} months` : years < 30 ? `${years.toFixed(years < 10 ? 1 : 0)} years` : 'over 30 years'}.` : `One more ship would lose about <b class="down">${money(Math.abs(w))}</b> a month${waiting > SHIPS[r.shipType].cap * 2 ? ' once what is waiting now has gone' : ': there is not enough left to carry'}.`}</div>`;
@@ -1997,11 +2092,153 @@
       <div class="stops">${stops} · ${Math.round(r.len)} tiles round trip</div>
       <div>${ships.length} ship${ships.length === 1 ? '' : 's'}${ships.some(x => x.charter) ? ` (${ships.filter(x => x.charter).length} on charter)` : ''} · last month <b class="${lp >= 0 ? 'up' : 'down'}">${money(lp)}</b> · this year's pace ${money(r.yearProfit)} · ${Math.round(waiting).toLocaleString('en-US')} waiting</div>
       ${r.pilot === false ? '<div class="cap">No pilots: a 3% chance of running aground at each call</div>' : ''}${r.timetable ? '<div class="cap">Timetabled</div>' : ''}${Sim.freePlay(s) && ships.length && Sim.neglected(s, r) ? '<div class="cap warnline">Nothing new here for years: rivals go for it first and take three quarters of what waits. A new or renewed ship, or a berth, puts that right.</div>' : ''}
-      <div class="row"><button class="mini primary" data-add="${esc(r.id)}">Add ship ${money(Sim.shipPrice(s, r.shipType))}</button><button class="mini" data-sell="${esc(r.id)}" ${ships.length ? '' : 'disabled'}>Sell one</button><button class="mini${ui.orders === r.id ? ' on' : ''}" data-ord="${esc(r.id)}" aria-expanded="${ui.orders === r.id}">Orders</button><button class="mini" data-show="${esc(r.id)}">Show</button><button class="mini danger" data-del="${esc(r.id)}">Close route</button></div>${more}${renewRow(r)}</div>`;
+      <div class="row"><button class="mini primary" data-add="${esc(r.id)}">Add ship ${money(Sim.shipPrice(s, r.shipType))}</button><button class="mini" data-sell="${esc(r.id)}" ${ships.length ? '' : 'disabled'}>Sell one</button><button class="mini${ui.orders === r.id ? ' on' : ''}" data-ord="${esc(r.id)}" aria-expanded="${ui.orders === r.id}">Orders</button><button class="mini${editing(r, 'stops') ? ' on' : ''}" data-stops="${esc(r.id)}" aria-expanded="${editing(r, 'stops')}">Change stops</button><button class="mini${editing(r, 'ships') ? ' on' : ''}" data-ships="${esc(r.id)}" aria-expanded="${editing(r, 'ships')}" ${ships.length ? '' : 'disabled'}>Move ships</button><button class="mini" data-show="${esc(r.id)}">Show</button><button class="mini danger" data-del="${esc(r.id)}">Close route</button></div>${editing(r, 'stops') ? stopsBox(r) : editing(r, 'ships') ? shipsBox(r, ships) : ''}${more}${renewRow(r)}</div>`;
         })
         .join('') +
       (ui.orders && Sim.routeById(s, ui.orders) ? ordersBox(Sim.routeById(s, ui.orders)) : '')
     );
+  }
+  // ---- changing a route: the order of its stops, one more or one fewer, and its ships sent to another route
+  const editing = (r, mode) => !!ui.edit && ui.edit.id === r.id && ui.edit.mode === mode;
+  function startEdit(id, mode) {
+    const r = Sim.routeById(s, id);
+    ui.edit =
+      !r || editing(r, mode)
+        ? null
+        : mode === 'stops'
+          ? { id, mode, list: r.stops.map((t, k) => ({ id: t, was: k })) }
+          : { id, mode, n: 1, to: null };
+    showEdit();
+  }
+  // the panel and the line on the map, after any change to what is being edited
+  function showEdit() {
+    const E = ui.edit;
+    if (ui.tool.kind !== 'route') {
+      R.draftLine = null;
+      if (E && E.mode === 'stops')
+        R.draftLine = lineThrough(
+          [...E.list.map(e => e.id), E.list[0] && E.list[0].id],
+          SHIPS[Sim.routeById(s, E.id).shipType].draft,
+        );
+    }
+    renderPanel(true);
+  }
+  function endEdit() {
+    if (!ui.edit) return;
+    ui.edit = null;
+    if (ui.tool.kind !== 'route') R.draftLine = null;
+  }
+  // the terminals a route's ships could call at
+  const stopChoices = r =>
+    s.terms.filter(
+      t =>
+        !t.owner &&
+        t.type === (SHIPS[r.shipType].kind === 'pax' ? 'paxterm' : 'cargoterm') &&
+        Sim.berthFits(s, t, SHIPS[r.shipType].draft),
+    );
+  function addToEdit(id) {
+    const L = ui.edit.list;
+    if (L.length && L[L.length - 1].id === id) {
+      toast('warn', 'That is the last stop already');
+      return;
+    }
+    L.push({ id, was: null });
+    showEdit();
+  }
+  const editPlans = { key: '', html: '' };
+  // what the change comes to: the round trip and the estimate, against what they are now
+  function editResult(r, list, n) {
+    const key = [
+      s.seed,
+      s.month,
+      r.id,
+      n,
+      s.routes.length,
+      r.stops.join(),
+      list.map(e => e.id + ':' + e.was).join(),
+    ].join('|');
+    if (editPlans.key === key && editPlans.s === s) return editPlans;
+    const plan = Sim.planStops(s, r.id, list),
+      same = list.length === r.stops.length && list.every((e, k) => e.was === k);
+    let html;
+    if (plan.err) html = `<p class="warnline">${esc(plan.err)}.</p>`;
+    else {
+      const now = Sim.estimateRoute(s, r.stops, r.shipType, n, r),
+        next = Sim.estimateRoute(s, plan.stops, r.shipType, n, r),
+        fig = e => `<b class="${e.profit >= 0 ? 'up' : 'down'}">${money(e.profit)}</b>`,
+        fleet = n > 1 ? ` with its ${n} ships` : ' with one ship';
+      html = `<p>Round trip ${Math.round(plan.len)} tiles${same ? '' : `, now ${Math.round(r.len)}`}.${next && next.ok ? ` About ${fig(next)} a month${fleet}${same || !now || !now.ok ? '' : `, against ${fig(now)} as it is`}.` : ''}</p>`;
+    }
+    return Object.assign(editPlans, { key, s, html, ok: !plan.err && !same });
+  }
+  function stopsBox(r) {
+    const L = ui.edit.list,
+      n = Math.max(1, s.ships.filter(x => x.route === r.id && !x.charter).length),
+      res = editResult(r, L, n),
+      nameOf = id => esc((Sim.termById(s, id) || { name: '?' }).name);
+    return `<div class="edit" id="editbox"><b>Stops, in the order ships call</b><ol>${L.map(
+      (e, k) =>
+        `<li><div><span>${nameOf(e.id)}${e.was == null ? ' <small>new</small>' : ''}</span><button class="mini" data-up="${k}" ${k ? '' : 'disabled'} aria-label="Move ${nameOf(e.id)} up" title="Earlier">↑</button><button class="mini" data-down="${k}" ${k < L.length - 1 ? '' : 'disabled'} aria-label="Move ${nameOf(e.id)} down" title="Later">↓</button><button class="mini" data-drop="${k}" ${L.length > 2 ? '' : 'disabled'} aria-label="Take ${nameOf(e.id)} off the route" title="Take it off the route">×</button></div></li>`,
+    ).join('')}</ol>
+      <label class="field">Add a stop <select id="addstop"><option value="">Choose one, or click it on the map</option>${stopChoices(
+        r,
+      )
+        .map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`)
+        .join('')}</select></label>
+      ${res.html}
+      <div class="row"><button class="mini primary" id="editok" ${res.ok ? '' : 'disabled'}>Use these stops</button><button class="mini" id="editno">Cancel</button></div>
+      <p class="cap">Then ships go back to the first stop. Each stop keeps its orders, and ships already sailing carry on to the stop they were bound for.</p></div>`;
+  }
+  // the routes a ship of this kind could sail instead
+  const otherRoutes = r => s.routes.filter(x => x.id !== r.id && x.shipType === r.shipType);
+  const NO_OTHER = r =>
+    `No other route is for ${Sim.manyOf(SHIPS[r.shipType]).toLowerCase()}. To start one with a ship you have, choose Routes in the dock, pick this ship and the stops, and under Ship choose this route instead of buying.`;
+  function shipsBox(r, ships) {
+    const to = otherRoutes(r),
+      E = ui.edit;
+    if (!to.length) return `<div class="edit" id="editbox"><p class="cap">${esc(NO_OTHER(r))}</p></div>`;
+    if (!to.some(x => x.id === E.to)) E.to = to[0].id;
+    E.n = clamp(E.n, 1, ships.length);
+    const there = Sim.routeById(s, E.to),
+      w = worthOf(there);
+    return `<div class="edit" id="editbox"><div class="row"><label>Move <input type="number" class="days" id="moven" min="1" max="${ships.length}" value="${E.n}"> of ${ships.length}</label><label>to <select id="moveto">${to.map(x => `<option value="${esc(x.id)}" ${x.id === E.to ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label><button class="mini primary" id="movego">Move</button></div>
+      <p class="cap">${w == null ? '' : `One more ship there would ${w >= 1 ? `add about ${money(w)}` : `lose about ${money(Math.abs(w))}`} a month. `}Ships with least to lose go first. To move a particular ship, click it.</p></div>`;
+  }
+  // 38 passengers, 120 t of ore
+  const amount = (c, n) =>
+    `${Math.round(n)} ${c === 'pax' ? '' : CARGO[c].unit + ' of '}${CARGO[c].name.toLowerCase()}`;
+  const units = n => `${n.toLocaleString('en-US')} unit${n === 1 ? '' : 's'}`;
+  // sends ships to another route, asking first when that would throw away cargo the other route cannot sell
+  function moveShips(list, toId, asked) {
+    const to = Sim.routeById(s, toId),
+      lost = list.reduce((a, x) => a + x.lost, 0),
+      n = list.length,
+      who = n === 1 ? list[0].sh.name : `${n} ships`;
+    const go = () => {
+      const r = act(`moving ${who}`, () => {
+        let last = { ok: false, msg: 'No ship can move there now' };
+        for (const { sh } of list) {
+          const m = Sim.moveShip(s, sh.id, toId);
+          if (m.ok || !last.ok) last = m;
+        }
+        return last;
+      });
+      if (r.ok)
+        toast(
+          'info',
+          `${who} moved to ${to.name}.${asked > n ? ` ${asked - n} could not go: held, chartered, aground or with no channel there.` : ''}`,
+        );
+      endEdit();
+      if (ui.panel) renderPanel(true);
+    };
+    if (!lost) go();
+    else
+      askFirst(
+        `Move ${who}?`,
+        `No stop on ${to.name} buys the ${units(lost)} aboard, so ${lost === 1 ? 'it' : 'they'} would be lost. Wait until ${n === 1 ? 'it has' : 'they have'} unloaded to be paid for ${lost === 1 ? 'it' : 'them'}.`,
+        'Move and lose the cargo',
+        go,
+      );
   }
   // orders for one route: per stop, wait for a full load and which cargo to load and unload; for the route, timetable and pilots
   function ordersBox(r) {
@@ -2033,11 +2270,88 @@
       .join('')}
     <p class="cap">A full-load wait keeps a berth busy. Timetables need two or more ships and settle after one round trip.</p>`;
   }
+  function wireEdit(p) {
+    p.querySelectorAll('[data-stops]').forEach(b => (b.onclick = () => startEdit(+b.dataset.stops, 'stops')));
+    p.querySelectorAll('[data-ships]').forEach(b => (b.onclick = () => startEdit(+b.dataset.ships, 'ships')));
+    const E = ui.edit,
+      r = E && Sim.routeById(s, E.id),
+      q = id => p.querySelector(id);
+    if (!r || !q('#editbox')) return;
+    if (E.mode === 'stops') {
+      // the focus goes with the stop, so pressing the same button again moves it on
+      const shift = (k, by) => {
+        const [e] = E.list.splice(k, 1);
+        E.list.splice(k + by, 0, e);
+        showEdit();
+        const same = q(`[data-${by < 0 ? 'up' : 'down'}="${k + by}"]`),
+          other = q(`[data-${by < 0 ? 'down' : 'up'}="${k + by}"]`);
+        (same && !same.disabled ? same : other).focus({ preventScroll: true });
+      };
+      p.querySelectorAll('[data-up]').forEach(b => (b.onclick = () => shift(+b.dataset.up, -1)));
+      p.querySelectorAll('[data-down]').forEach(b => (b.onclick = () => shift(+b.dataset.down, 1)));
+      p.querySelectorAll('[data-drop]').forEach(
+        b =>
+          (b.onclick = () => {
+            E.list.splice(+b.dataset.drop, 1);
+            showEdit();
+          }),
+      );
+      q('#addstop').onchange = e => e.target.value && addToEdit(+e.target.value);
+      q('#editno').onclick = () => {
+        endEdit();
+        renderPanel(true);
+      };
+      q('#editok').onclick = () => {
+        const list = E.list,
+          plan = Sim.planStops(s, r.id, list),
+          go = () => {
+            const d = act(`changing the stops of ${r.name}`, () => Sim.setStops(s, r.id, list));
+            if (!d.ok) return;
+            toast(
+              'good',
+              `${d.route.name} now calls at ${d.route.stops.map(id => Sim.termById(s, id).name).join(', ')}.`,
+            );
+            endEdit();
+            renderPanel(true);
+          };
+        if (plan.lost)
+          askFirst(
+            `Change the stops of ${r.name}?`,
+            `Its ships carry ${units(plan.lost)} that only a stop you are taking off buys. ${plan.lost === 1 ? 'It' : 'They'} would be lost.`,
+            'Change them and lose the cargo',
+            go,
+          );
+        else go();
+      };
+    } else if (q('#movego')) {
+      q('#moven').oninput = e => (E.n = Math.round(+e.target.value) || 1);
+      q('#moveto').onchange = e => {
+        E.to = +e.target.value;
+        renderPanel(true);
+      };
+      q('#movego').onclick = () => {
+        const n = clamp(Math.round(+q('#moven').value) || 1, 1, 999),
+          list = Sim.shipsToMove(s, r.id, E.to, n);
+        if (list.length) moveShips(list, E.to, n);
+        else
+          report({
+            ok: false,
+            msg: Sim.moveCheck(
+              s,
+              s.ships.find(x => x.route === r.id),
+              Sim.routeById(s, E.to),
+            ),
+          });
+      };
+    }
+  }
   routesPanel.wire = p => {
+    wireEdit(p);
     p.querySelectorAll('[data-ord]').forEach(
       b =>
         (b.onclick = () => {
           ui.orders = ui.orders === +b.dataset.ord ? null : +b.dataset.ord;
+          endEdit();
           renderPanel(true);
           const o = p.querySelector('#orders');
           if (o) o.scrollIntoView({ block: 'nearest' });
@@ -2791,6 +3105,12 @@
     <p class="cap">Pirates raid loaded cargo ships near their town and hold them until they are bought back. A coast guard ship that reaches this boat sinks it and frees what it holds. Meeting ${esc(t ? t.name : 'the town')}'s requests on the harbour board brings its count down, and so do three years without another miss; at zero its pirates give up.</p>
     <div class="row"><button class="mini" id="follow">${ui.follow === p.id ? 'Stop following' : 'Follow with the camera'}</button></div>`;
   }
+  // the route a ship is on, and any other it could be moved to
+  function shipRoute(sh, r) {
+    const to = r && !sh.seized && !sh.charter && !sh.leaving ? otherRoutes(r) : [];
+    if (!to.length) return `<p>Route: ${r ? esc(r.name) : 'none'}</p>`;
+    return `<label class="field">Route <select id="reroute"><option value="">${esc(r.name)}</option>${to.map(x => `<option value="${esc(x.id)}">Move to ${esc(x.name)}</option>`).join('')}</select></label>`;
+  }
   function inspectBody() {
     const sel = ui.sel;
     if (!sel) return '<h2>Inspect</h2><p class="cap">Click the sea, a ship, a town, an industry or a terminal.</p>';
@@ -2823,12 +3143,12 @@
           : `<p>On board: ${
               load
                 ? Object.entries(byC)
-                    .map(([c, a]) => `${Math.round(a)} ${CARGO[c].unit} of ${CARGO[c].name.toLowerCase()}`)
+                    .map(([c, a]) => amount(c, a))
                     .join(', ')
                 : 'empty'
             } ${bar(load / S.cap)}</p>`
       }
-      <table><tbody><tr><td>Route</td><td class="num">${r ? esc(r.name) : 'none'}</td></tr><tr><td>Income last month</td><td class="num">${money(sh.lastIncome)}</td></tr><tr><td>Running cost last month</td><td class="num">${money(sh.lastCost)}</td></tr>
+      ${shipRoute(sh, r)}<table><tbody><tr><td>Income last month</td><td class="num">${money(sh.lastIncome)}</td></tr><tr><td>Running cost last month</td><td class="num">${money(sh.lastCost)}</td></tr>
       <tr><td>This year's pace</td><td class="num ${sh.yearProfit >= 0 ? 'up' : 'down'}">${money(sh.yearProfit)}</td></tr><tr><td>In service</td><td class="num">${Math.floor(Sim.shipYears(s, sh))} years${Sim.ageMult(s, sh) > 1 ? `, running costs up ${pct(Sim.ageMult(s, sh) - 1)}` : ''}</td></tr><tr><td>Resale value</td><td class="num">${money(Sim.shipValue(s, sh))}</td></tr></tbody></table>
       ${charterBox(sh)}
       ${sh.charter ? '' : `<div class="row"><button class="mini" id="follow">${ui.follow === sh.id ? 'Stop following' : 'Follow with the camera'}</button><button class="mini danger" id="sell">Sell</button></div>`}`;
@@ -2879,7 +3199,7 @@
         t.type !== 'depot'
           ? `<h3>Catchment</h3><p>${[...c.towns.map(o => `${esc(o.name)} (${o.pop.toLocaleString('en-US')})`), ...c.inds.map(o => esc(o.name))].join(', ') || 'Nothing in reach'}</p>
       <p>Supplies: ${sup.join(', ') || 'nothing'} · Accepts: ${acc.join(', ') || 'nothing'}</p>
-      <h3>Waiting to be carried</h3><p>${wait.length ? wait.map(([k, v]) => `${Math.round(v)} ${CARGO[k].unit} of ${CARGO[k].name.toLowerCase()}${aged(k)}`).join(', ') : 'Nothing waiting. Cargo appears once a route with a suitable ship calls here.'}</p>
+      <h3>Waiting to be carried</h3><p>${wait.length ? wait.map(([k, v]) => amount(k, v) + aged(k)).join(', ') : 'Nothing waiting. Cargo appears once a route with a suitable ship calls here.'}</p>
       ${due >= 1 ? `<p class="warnline">Demurrage: ${money(due)} a month for cargo that has waited over ${Sim.FREE_DAYS} days. Add a ship, tell this stop not to load it (Routes › Orders), or keep less here.</p>` : ''}
       ${t.type === 'cargoterm' && !t.builtin ? `<label class="field">Room for <select id="qlimit">${Sim.QUAY_LIMITS.map(v => `<option value="${v}" ${v === (t.limit || Sim.QUAY_LIMITS[Sim.QUAY_LIMITS.length - 1]) ? 'selected' : ''}>${v.toLocaleString('en-US')} of each cargo</option>`).join('')}</select></label><p class="cap">A full quay turns new cargo away. Leave room for more than one shipload, or ships sail part empty.</p><div class="row"><button class="mini" id="qall">Use this at all my cargo terminals</button></div>` : ''}
       <p>${t.queue.length ? `<span class="warnline">${t.queue.length} ship${t.queue.length > 1 ? 's' : ''} waiting for a berth: add a berth.</span>` : `${t.docked.length} of ${esc(t.berths)} berths in use.`}</p>
@@ -3003,6 +3323,15 @@
           renderPanel(true);
         };
       if (q('#sell')) q('#sell').onclick = () => askSell(sel.ship);
+      if (q('#reroute'))
+        q('#reroute').onchange = e => {
+          const sh = Sim.shipById(s, sel.ship),
+            to = Sim.routeById(s, +e.target.value),
+            why = Sim.moveCheck(s, sh, to);
+          renderPanel(true); // it shows the route it is on until it has moved
+          if (why) report({ ok: false, msg: why });
+          else moveShips([{ sh, lost: Sim.moveLoss(s, sh, to) }], to.id, 1);
+        };
       p.querySelectorAll('[data-hire]').forEach(
         b =>
           (b.onclick = () => {
@@ -3061,6 +3390,7 @@
       if (sh && ui.follow !== sh.id) lookAt(sh.x, sh.y);
     } else R.sel = t;
     openPanel('inspect');
+    $('#panel').scrollTop = 0;
   }
   function menuPanel() {
     return `<h2>Company</h2>
@@ -3092,9 +3422,9 @@
       .join('')}</select></label></div>
     <p class="cap" id="scbrief"></p>
     <p class="cap">Starting over asks first, and keeps the company you are playing under Your companies. Both maps are 220 × 220. With regions you start on the middle 100 × 100 and buy the 24 regions around it, two rings deep, from $${Sim.LAND_PRICE.toLocaleString('en-US')}; the open sea is yours from the first day, with about four times the towns of the home coast. Scenarios always use the mixed coast.</p>
-    ${soundSettingsHtml()}
+    <h3>Sound</h3><div class="row"><button class="mini" id="soundb">Sound settings</button></div>
     <h3>Controls</h3><label class="chk"><input type="checkbox" id="letters" ${ui.letters ? 'checked' : ''}><span>Single-key shortcuts: letters and numbers (the arrow keys, Space, Enter and Esc always work)</span></label>
-    <h3>Help</h3><div class="row"><button class="mini" id="help">Show controls and quick start</button><button class="mini" id="perfb">Performance overlay (F3)</button></div>
+    <h3>Help</h3><div class="row"><button class="mini" id="keysb">All controls${TOUCH ? '' : ' (H)'}</button><button class="mini" id="help">Quick start</button><button class="mini" id="perfb">Performance overlay (F3)</button></div>
     <div class="row"><button class="mini" id="report">Report a problem</button><button class="mini" id="copyrep">Copy a report</button></div>
     <p class="cap">Report a problem shows you the report first. GitHub receives it when you open its form, before you post it. Copy a report sends nothing.</p>
     <h3>Your data</h3><p class="cap">Everything the game keeps is in this browser: your companies, best scores and settings, and the last errors, for up to ${LOG_DAYS} days. None of it is sent anywhere.</p>
@@ -3203,7 +3533,8 @@
       const v = e.target.value;
       p.querySelector('#scbrief').textContent = v.startsWith('sc:') ? Sim.SCENARIOS[v.slice(3)].brief : '';
     };
-    wireSound(p);
+    p.querySelector('#soundb').onclick = () => openPanel('sound');
+    p.querySelector('#keysb').onclick = () => showControls();
     p.querySelector('#dl').onclick = () => downloadSave();
     p.querySelector('#lf').onclick = () => pickSaveFile(() => openPanel(null));
     p.querySelectorAll('[data-play]').forEach(b => (b.onclick = () => playKept(+b.dataset.play)));
@@ -3974,13 +4305,7 @@
  <li>From the fourth year shareholders expect growth: more carried than before, or money put into ships, ports and land. A company that stands still pays them dividends, then loses its place.</li>
       <li>The greyed land around your coast is for sale in the Land panel, from $250,000 a region. Your ships can already sail there; buying a region lets you build in it.</li>
     </ol>
-    ${
-      TOUCH
-        ? `<table class="keys"><tr><td>Tap</td><td>Use the tool; building and demolishing show the cost first, tap again to confirm</td></tr><tr><td>Two fingers</td><td>Drag to pan, pinch to zoom, twist to turn</td></tr>
-      <tr><td>▲ ▼</td><td>Tilt the view (right edge)</td></tr><tr><td>Drag</td><td>Dredge or build up land over an area</td></tr></table>`
-        : `<table class="keys"><tr><td>Q / E</td><td>Rotate</td><td>R / F</td><td>Tilt</td></tr><tr><td>Wheel</td><td>Zoom</td><td>Right drag</td><td>Rotate and tilt</td></tr><tr><td>WASD / arrows</td><td>Pan</td><td>Middle drag</td><td>Pan</td></tr>
-      <tr><td>Space · 1 2 3</td><td>Pause · speed</td><td>Enter</td><td>Open the route you're drawing</td></tr><tr><td>B</td><td>Demolish</td><td>Esc</td><td>Inspect tool</td></tr><tr><td>Ctrl+Z</td><td>Undo the last building, digging, buying or selling</td></tr></table>`
-    }
+    ${mode === 'help' ? `<div class="ctls">${controlsHtml()}</div>` : `<p class="cap">${TOUCH ? 'The Controls button on the First steps card lists every gesture.' : 'Space pauses. H lists every key and mouse button, any time.'}</p>`}
     ${mode === 'first' ? '<p class="cap">Sandbox: unlimited money, every ship unlocked and no foreclosure.</p>' : ''}
     ${ask ? countBox('wcount', false) : ''}
     <div class="mrow">${mode === 'help' ? '<button id="wc" class="primary">Back to company</button>' : mode === 'started' ? '<button id="wc" class="primary">Set sail</button>' : mode === 'continue' ? '<button id="wn">Start a different company…</button><button id="wc" class="primary">Continue your company</button>' : '<button id="ws">Sandbox instead</button><button id="wc" class="primary">Set sail</button>'}</div>
@@ -4308,16 +4633,31 @@
   // ---------------------------------------------------------------- sound: synthesised in the browser, no audio files
   // Interface sounds for builds, errors and good or bad news, plus ambient beds (made from filtered noise) that follow
   // the camera and the weather. Starts on the first click or key press, because browsers block sound until then.
-  const audio = { ctx: null, master: null, vol: 0.5, muted: false, amb: {} };
+  // Each kind of sound has a level and a switch of its own, under one master volume and one mute.
+  const CHANNELS = {
+    sea: { name: 'Sea', what: 'waves, louder near the water' },
+    weather: { name: 'Wind and rain', what: 'loudest in a storm' },
+    birds: { name: 'Birds', what: 'in fair weather, spring to autumn' },
+    ui: { name: 'Buttons and news', what: 'clicks, warnings, good and bad news' },
+  };
+  const BED_CHANNEL = { surf: 'sea', rain: 'weather', wind: 'weather' };
+  const audio = { ctx: null, master: null, vol: 0.5, muted: false, amb: {}, ch: {}, bus: {} };
+  for (const k in CHANNELS) audio.ch[k] = { vol: 1, on: true };
   try {
-    const v = JSON.parse(localStorage.getItem('wakeline-sound') || 'null');
+    const v = JSON.parse(localStorage.getItem('wakeline-sound') || 'null'),
+      level = (x, or) => (typeof x === 'number' && isFinite(x) ? clamp(x, 0, 1) : or);
     if (v) {
-      audio.vol = +v.vol || 0;
+      audio.vol = level(v.vol, 0.5);
       audio.muted = !!v.muted;
+      for (const k in CHANNELS) {
+        const c = (v.ch && v.ch[k]) || {}; // a setting kept by an older version has none: all on
+        audio.ch[k] = { vol: level(c.vol, 1), on: c.on !== false };
+      }
     }
   } catch (e) {
     /* storage blocked */
   }
+  const chGain = k => (audio.ch[k].on ? audio.ch[k].vol : 0);
   function audioInit() {
     if (audio.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -4331,10 +4671,15 @@
     audio.master = c.createGain();
     audio.master.gain.value = audio.muted ? 0 : audio.vol;
     audio.master.connect(c.destination);
+    for (const k in CHANNELS) {
+      const g = (audio.bus[k] = c.createGain());
+      g.gain.value = chGain(k);
+      g.connect(audio.master);
+    }
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate),
       d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const bed = (type, freq, q) => {
+    const bed = (to, type, freq, q) => {
       const src = c.createBufferSource();
       src.buffer = buf;
       src.loop = true;
@@ -4346,11 +4691,11 @@
       g.gain.value = 0;
       src.connect(f);
       f.connect(g);
-      g.connect(audio.master);
+      g.connect(audio.bus[to]);
       src.start();
       return { g, f };
     };
-    for (const [k, type, freq, q] of WAKELINE_BEDS) audio.amb[k] = bed(type, freq, q);
+    for (const [k, type, freq, q] of WAKELINE_BEDS) audio.amb[k] = bed(BED_CHANNEL[k], type, freq, q);
   }
   const AUDIO_EVENTS = ['pointerdown', 'touchend', 'click', 'keydown'];
   function unlockAudio() {
@@ -4368,9 +4713,9 @@
       for (const n of AUDIO_EVENTS) window.removeEventListener(n, unlockAudio, true);
   }
   for (const n of AUDIO_EVENTS) window.addEventListener(n, unlockAudio, true);
-  function blip(freq, dur, type, vol, slide, delay) {
+  function blip(freq, dur, type, vol, slide, delay, to = 'ui') {
     const c = audio.ctx;
-    if (!c || audio.muted) return;
+    if (!c || audio.muted || !chGain(to)) return;
     const t0 = c.currentTime + (delay || 0),
       o = c.createOscillator(),
       g = c.createGain();
@@ -4381,7 +4726,7 @@
     g.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g);
-    g.connect(audio.master);
+    g.connect(audio.bus[to]);
     o.start(t0);
     o.stop(t0 + dur + 0.05);
   }
@@ -4403,18 +4748,40 @@
   }
   function chirp(base) {
     for (let k = 0, n = 2 + ((Math.random() * 3) | 0); k < n; k++)
-      blip(base * (1 + Math.random() * 0.25), 0.07, 'sine', 0.025, base * 1.35, k * 0.11);
+      blip(base * (1 + Math.random() * 0.25), 0.07, 'sine', 0.025, base * 1.35, k * 0.11, 'birds');
   }
   function setVolume(v, muted) {
     audio.vol = v;
     audio.muted = muted;
     if (audio.master) audio.master.gain.value = muted ? 0 : v;
+    keepSound();
+  }
+  function setChannel(k, vol, on) {
+    audio.ch[k] = { vol, on };
+    if (audio.bus[k]) audio.bus[k].gain.value = chGain(k);
+    keepSound();
+  }
+  function keepSound() {
+    showSound();
     try {
-      localStorage.setItem('wakeline-sound', JSON.stringify({ vol: v, muted }));
+      localStorage.setItem('wakeline-sound', JSON.stringify({ vol: audio.vol, muted: audio.muted, ch: audio.ch }));
     } catch (e) {
       /* storage blocked */
     }
   }
+  function muteAll(m) {
+    setVolume(audio.vol, m);
+    toast('info', m ? 'Sound off. Press M, or the speaker, for sound.' : 'Sound on.');
+    if (ui.panel === 'sound') renderPanel(true);
+  }
+  // the speaker beside the speed buttons is crossed out while there is nothing to hear
+  function showSound() {
+    const off = audio.muted || !audio.vol,
+      b = $('#sound');
+    b.classList.toggle('off', off);
+    b.setAttribute('aria-label', off ? 'Sound settings (sound is off)' : 'Sound settings');
+  }
+  showSound();
   function ambience(dt) {
     if (!audio.ctx || audio.muted || audio.ctx.state !== 'running') return;
     const a = wakelineAmbience();
@@ -4425,20 +4792,40 @@
     }
     if (a.birds && Math.random() < dt * a.birds) chirp(a.birdPitch || 2600);
   }
-  function soundSettingsHtml() {
-    return `<h3>Sound</h3><div class="row"><label class="field inline" style="flex:1">Volume <input type="range" id="vol" min="0" max="100" value="${Math.round(audio.vol * 100)}"></label>
-    <label class="field inline"><input type="checkbox" id="mute" ${audio.muted ? 'checked' : ''}> Mute</label></div>`;
+  function soundPanel() {
+    const slider = (id, v, off, label) =>
+      `<input type="range" ${id} min="0" max="100" value="${Math.round(v * 100)}" aria-label="${esc(label)}" ${off ? 'disabled' : ''}>`;
+    return `<h2>Sound</h2>
+    <div class="row"><label class="field inline" style="flex:1">Volume ${slider('id="vol"', audio.vol, false, 'Volume of everything')}</label>
+    <label class="field inline"><input type="checkbox" id="mute" ${audio.muted ? 'checked' : ''}> Mute all</label></div>
+    <table class="mixer"><tbody>${Object.entries(CHANNELS)
+      .map(([k, C]) => {
+        const c = audio.ch[k];
+        return `<tr><td><label class="chk"><input type="checkbox" data-chon="${k}" ${c.on ? 'checked' : ''}><span>${C.name}<small class="block">${C.what}</small></span></label></td><td>${slider(`data-chvol="${k}"`, c.vol, !c.on, C.name + ' volume')}</td></tr>`;
+      })
+      .join('')}</tbody></table>
+    <p class="cap">${TOUCH ? '' : 'M turns all sound off and on. '}The game has no music.</p>`;
   }
-  function wireSound(p) {
+  soundPanel.wire = p => {
     const v = p.querySelector('#vol'),
       m = p.querySelector('#mute');
-    if (v) v.oninput = () => setVolume(v.value / 100, m.checked);
-    if (m)
-      m.onchange = () => {
-        setVolume(v.value / 100, m.checked);
-        if (!m.checked) sfx('ok');
-      };
-  }
+    v.oninput = () => setVolume(v.value / 100, m.checked);
+    m.onchange = () => {
+      setVolume(v.value / 100, m.checked);
+      if (!m.checked) sfx('ok');
+    };
+    for (const k in CHANNELS) {
+      const on = p.querySelector(`[data-chon="${k}"]`),
+        lv = p.querySelector(`[data-chvol="${k}"]`),
+        set = () => {
+          setChannel(k, lv.value / 100, on.checked);
+          lv.disabled = !on.checked;
+        };
+      on.onchange = set;
+      lv.oninput = set;
+      if (k === 'ui') lv.onchange = () => sfx('ok'); // the only one that is not already playing
+    }
+  };
 
   const WAKELINE_BEDS = [
     ['surf', 'lowpass', 520, 0.6],
@@ -4455,6 +4842,106 @@
       birds: !ui.paused && !s.storm && Sim.season(s) !== 0 ? 0.35 * zf : 0,
       birdPitch: 1500,
     };
+  }
+  // Every key, mouse button and gesture: the first card of First steps, the Controls list (H) and the help all show
+  // these. The first word is what tried() is told when a player uses one, to tick it on the card.
+  const CONTROLS = {
+    Mouse: [
+      ['m-left', 'Left click', 'Use the tool, or open what is there'],
+      ['m-drag', 'Left drag', 'Mark an area to dredge or build up'],
+      ['m-right', 'Right drag', 'Turn and tilt the view'],
+      ['m-middle', 'Middle drag', 'Move the map'],
+      ['m-wheel', 'Wheel', 'Zoom in and out'],
+    ],
+    Keyboard: [
+      ['k-space', 'Space', 'Pause, and carry on'],
+      ['k-speed', '1 2 3', 'Speed 1×, 2×, 4×'],
+      ['k-pan', 'W A S D, arrows', 'Move the map'],
+      ['k-turn', 'Q E', 'Turn the view'],
+      ['k-tilt', 'R F', 'Tilt the view'],
+      ['k-enter', 'Enter', 'Open the route you are drawing'],
+      ['k-b', 'B', 'Demolish tool'],
+      ['k-esc', 'Esc', 'Tool away, then panel closed'],
+      ['k-undo', /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘ Z' : 'Ctrl+Z', 'Undo, for ten days after'],
+      ['k-m', 'M', 'All sound off, and on'],
+      ['k-h', 'H or ?', 'This list'],
+      ['k-f3', 'F3', 'Performance overlay'],
+      ['k-map', 'Tab to the map', 'Then arrows move a cursor and Enter clicks'],
+    ],
+  };
+  const TOUCH_CONTROLS = {
+    Touch: [
+      ['t-tap', 'Tap', 'Use the tool. Building and demolishing show the cost first; tap again to confirm'],
+      ['t-two', 'Two fingers', 'Drag to move the map, pinch to zoom, twist to turn'],
+      ['m-drag', 'Drag', 'Mark an area to dredge or build up'],
+      ['t-tilt', '▲ ▼', 'Tilt the view, at the right edge'],
+    ],
+  };
+  const TRIED_BY = {
+    1: 'k-speed',
+    2: 'k-speed',
+    3: 'k-speed',
+    w: 'k-pan',
+    a: 'k-pan',
+    s: 'k-pan',
+    d: 'k-pan',
+    arrowup: 'k-pan',
+    arrowdown: 'k-pan',
+    arrowleft: 'k-pan',
+    arrowright: 'k-pan',
+    q: 'k-turn',
+    e: 'k-turn',
+    r: 'k-tilt',
+    f: 'k-tilt',
+    enter: 'k-enter',
+    b: 'k-b',
+    escape: 'k-esc',
+    m: 'k-m',
+    h: 'k-h',
+    '?': 'k-h',
+  };
+  function controlsHtml(ticks) {
+    return Object.entries(TOUCH ? TOUCH_CONTROLS : CONTROLS)
+      .map(
+        ([title, rows]) =>
+          `<h3>${title}</h3><table class="keys"><tbody>${rows
+            .map(
+              ([id, key, what]) =>
+                `<tr data-ctl="${id}"${ticks && ui.tried.has(id) ? ' class="tried"' : ''}><td>${esc(key)}</td><td>${esc(what)}</td></tr>`,
+            )
+            .join('')}</tbody></table>`,
+      )
+      .join('');
+  }
+  function showControls() {
+    modal(
+      `<h1>Controls</h1><div class="ctls">${controlsHtml()}</div>${TOUCH ? '' : `<p class="cap">${ui.letters ? 'Letter and number keys can be switched off in Company › Controls.' : 'Letter and number keys are off. Company › Controls turns them on.'}</p>`}<div class="mrow"><button id="cok" class="primary">Back to the sea</button></div>`,
+      'controls',
+    ).querySelector('#cok').onclick = () => closeModal();
+  }
+  // The card that comes before the first step, once in each browser: the whole list, each line ticked as it is tried.
+  let controlsSeen = false;
+  try {
+    controlsSeen = !!localStorage.getItem('wakeline-controls');
+  } catch (e) {
+    /* storage blocked: the card shows each time */
+  }
+  const controlsCard = next => !controlsSeen && !s.guide.hidden && !!(next || s.month === 0);
+  function tried(id) {
+    if (controlsSeen || ui.tried.has(id)) return;
+    ui.tried.add(id);
+    const row = ui.guideEl && ui.guideEl.querySelector(`[data-ctl="${id}"]`);
+    if (row) row.classList.add('tried');
+  }
+  function learnt() {
+    controlsSeen = true;
+    try {
+      localStorage.setItem('wakeline-controls', '1');
+    } catch (e) {
+      /* storage blocked */
+    }
+    guideCard();
+    frameFocus();
   }
   // a small card with the next first step, and a button that opens the right tools
   function guideCard() {
@@ -4474,6 +4961,8 @@
           if (at.length) showSpot(at[0][0] + 0.5, at[0][1] + 0.5);
         }
         if (b.dataset.board) openPanel('board');
+        if (b.dataset.learnt) learnt();
+        if (b.dataset.controls) showControls();
         if (b.dataset.hide) {
           Sim.setGuide(s, false);
           el.hidden = true;
@@ -4484,6 +4973,16 @@
         }
       });
     }
+    if (controlsCard(next)) {
+      const key = 'controls' + (ui.modal ? 'm' : '') + (TOUCH ? 't' : '');
+      if (key === ui.guideKey) return;
+      ui.guideKey = key;
+      el.hidden = !!ui.modal;
+      el.classList.add('learn');
+      el.innerHTML = `<b>First steps: the controls</b><span>Try them: each is ticked as you use it.</span><section class="ctls" tabindex="0" aria-label="Every control">${controlsHtml(true)}</section><div><button class="mini primary" data-learnt="1">${next ? 'Next: start building' : 'Got it'}</button>${TOUCH ? '' : '<small>H shows this list again</small>'}</div>`;
+      return;
+    }
+    el.classList.remove('learn');
     const key = next
       ? next.id + s.guide.done.length + (ui.modal ? 'm' : '') + (s.guide.hidden ? 'h' : '') + Sim.stepText(s, next)
       : ''; // the text too: a step can show progress
@@ -4491,7 +4990,7 @@
     ui.guideKey = key;
     el.hidden = !next || !!ui.modal || !!s.guide.hidden;
     if (next)
-      el.innerHTML = `<b>First steps ${s.guide.done.length + 1} of ${Sim.GUIDE.length}</b><span>${esc(Sim.stepText(s, next))}</span><small>${esc(next.hint(s))}</small><div>${next.cat ? `<button class="mini" data-cat="${esc(next.cat)}">Show me</button>` : `<button class="mini" data-board="1">Harbour board</button>`}<button class="mini" data-hide="1">Hide</button></div>`;
+      el.innerHTML = `<b>First steps ${s.guide.done.length + 1} of ${Sim.GUIDE.length}</b><span>${esc(Sim.stepText(s, next))}</span><small>${esc(next.hint(s))}</small><div>${next.cat ? `<button class="mini" data-cat="${esc(next.cat)}">Show me</button>` : `<button class="mini" data-board="1">Harbour board</button>`}<button class="mini" data-controls="1">Controls</button><button class="mini" data-hide="1">Hide</button></div>`;
   }
   function scenarioResult() {
     const sc = s.scenario;
@@ -4513,6 +5012,10 @@
     s = state;
     ui.undo = [];
     ui.news = [];
+    if (ui.edit) {
+      ui.edit = null; // a change half made was to the company that has gone
+      R.draftLine = null;
+    }
     for (const el of ui.labels.values()) el.remove();
     ui.labels.clear();
     clearToasts();
@@ -4581,7 +5084,7 @@
   let uiTimer = 0;
 
   // ---------------------------------------------------------------- resilience: crash screen, storage, save files, performance overlay
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   // the site's own pages; a copy played from a file has none beside it, so there the links go to the site
   const SITE = location.protocol === 'file:' ? 'https://ashutoshagarwal.ca/coastwise/' : '',
     LINKS = [
@@ -4794,6 +5297,7 @@
   window.addEventListener('keydown', e => {
     if (R && e.key === 'F3' && !crash.shown) {
       e.preventDefault();
+      tried('k-f3');
       perfToggle();
     }
   });
@@ -5200,6 +5704,8 @@
         refreshTop,
         renderPanel,
         showWelcome,
+        showControls,
+        audio,
         updateStatus,
       };
     let resume = false;
