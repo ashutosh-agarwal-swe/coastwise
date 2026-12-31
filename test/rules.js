@@ -116,8 +116,8 @@ const check = require('./lib/check.cjs');
           firsts.push(first);
         }
         check(
-          firsts.every(m => m != null && m >= 24 && m <= 84),
-          `ignoring the board brings pirates after the gentle start, within about seven years (months ${firsts.join(', ')})`,
+          firsts.every(m => m != null && m >= 24 && m <= 42),
+          `ignoring the board brings pirates after the gentle start, within a year and a half of it (months ${firsts.join(', ')})`,
         );
       }
 

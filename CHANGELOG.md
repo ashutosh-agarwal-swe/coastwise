@@ -2,6 +2,19 @@
 
 Every older save opens in every version below.
 
+## 1.3.1 (2026-12-31)
+
+Fixes from player testing. Save format 14, as before.
+
+- **Requests to carry 60% of a producer's output can be met.** Rival ships took half of what waited on your quay at every call, so more ships hardly helped. Where your ships load a cargo, rivals now get about three tenths of it at most. The producer's panel used to count everything that reached a quay as carried; it now shows what your ships took, what rivals took, and what to do about it, and the request shows how this month is going.
+- **Pirates are back.** Since 1.2.0 the board asked for less, towns were let down less often, and pirates came years late or never. Now a town none of your ships serve may take to piracy by itself from the third year.
+- **The board asks only for what can be done.** About one request in thirty named a place cut off by land or shallow water.
+- **A delivery counts for every buyer in reach of the terminal,** not only the first.
+- **Phones held sideways** have one line across the top instead of three, and drawing a route or giving coast guard orders leaves the map in view. On a small phone, more than twice as much map shows while building.
+- **iPhones no longer zoom in** when a list or a number box is tapped.
+- **Upright phones:** the ship cards are no longer covered by the route being drawn, the panel buttons come before the map overlay, and ship names, tick boxes and sliders are big enough for a finger.
+- The news says so when the sea takes a groin or seawall with the shore it stood on.
+
 ## 1.3.0 (2026-12-30)
 
 From the first round of player testing. Save format 14, as before: companies open in 1.2.0 and 1.3.0 alike.

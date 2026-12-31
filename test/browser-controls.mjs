@@ -278,6 +278,7 @@ await section('The speed buttons stay where they are', async () => {
     [390, 844, true],
     [320, 640, true],
     [844, 390, true],
+    [568, 320, true],
   ]) {
     const { b, p, errs } = await play({ viewport: { width: w, height: h }, hasTouch: !!touch, isMobile: !!touch });
     const seen = await p.evaluate(() => {
@@ -416,6 +417,182 @@ await section('Sounds that can be switched off one by one', async () => {
     finish(t.errs);
     await t.b.close();
   }
+});
+
+await section('On phones and tablets, everything within reach of a finger', async () => {
+  // goes through every panel, tray and dialog, and says what is wrong with any control in it
+  const audit = (p, state, root) =>
+    p.evaluate(
+      ([state, root]) => {
+        const out = new Set(),
+          R = document.querySelector(root);
+        if (!R || !R.getClientRects().length) return [`${state}: not shown`];
+        const box = R.getBoundingClientRect(),
+          name = e =>
+            (e.id || e.textContent.trim() || e.getAttribute('aria-label') || e.type || e.tagName).slice(0, 26);
+        if (R.scrollWidth > R.clientWidth + 1) out.add(`${state}: wider than the screen`);
+        if (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1)
+          out.add(`${state}: runs off the screen`);
+        for (const e of R.querySelectorAll('button, select, input, a, summary')) {
+          if (e.disabled || !e.getClientRects().length) continue;
+          e.scrollIntoView({ block: 'center', inline: 'center' });
+          const r = e.getBoundingClientRect(),
+            label = e.closest('label'),
+            tick = /checkbox|radio/.test(e.type),
+            hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2),
+            size = tick && label ? label.getBoundingClientRect() : r,
+            small = e.tagName === 'A' || e.tagName === 'SUMMARY' ? 24 : 40;
+          if (!hit || !(e.contains(hit) || (label && label.contains(hit))))
+            out.add(`${state}: "${name(e)}" is covered`);
+          if (size.height < small - 0.5) out.add(`${state}: "${name(e)}" is only ${Math.round(size.height)} px high`);
+          // an iPhone zooms the page in when a box with text under 16 px is tapped
+          if (
+            /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) &&
+            !tick &&
+            e.type !== 'range' &&
+            parseFloat(getComputedStyle(e).fontSize) < 16
+          )
+            out.add(`${state}: "${name(e)}" would zoom the page on an iPhone`);
+        }
+        return [...out];
+      },
+      [state, root],
+    );
+  for (const [w, h, wide] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [568, 320, true], // with wide letters, as some phones and test machines have
+    [844, 390],
+    [820, 1180],
+  ]) {
+    const { b, p, errs } = await play({
+      save: check.fixture('wakeline-v12-1.0.0'),
+      viewport: { width: w, height: h },
+      hasTouch: true,
+      isMobile: true,
+    });
+    if (wide) await p.addStyleTag({ content: '* { letter-spacing: 0.09em }' });
+    await p.evaluate(() => (window.wakeline.ui.paused = true));
+    await settled(p);
+    const wrong = [];
+    for (const name of ['routes', 'fleet', 'finance', 'board', 'goals', 'chains', 'land', 'menu', 'sound']) {
+      await p.evaluate(n => window.wakeline.openPanel(n), name);
+      wrong.push(...(await audit(p, name, '#panel')));
+    }
+    for (const box of ['ord', 'ships', 'stops']) {
+      await p.evaluate(b => {
+        window.wakeline.openPanel('routes');
+        document.querySelector(`[data-${b}]`).click();
+      }, box);
+      wrong.push(...(await audit(p, 'routes ' + box, '#panel')));
+    }
+    for (const kind of ['ship', 'cargoterm', 'town', 'industry']) {
+      await p.evaluate(kind => {
+        const W = window.wakeline,
+          s = W.state,
+          o =
+            kind === 'town'
+              ? s.towns[0]
+              : kind === 'industry'
+                ? s.inds.find(i => W.Sim.IND[i.type].base)
+                : s.terms.find(t => t.type === kind && !t.owner && !t.builtin);
+        W.select(kind === 'ship' ? { ship: s.ships[0].id } : { x: o.x, y: o.y });
+      }, kind);
+      wrong.push(...(await audit(p, 'the panel of a ' + kind, '#panel')));
+    }
+    await p.evaluate(() => window.wakeline.openPanel(null));
+    let least = Infinity,
+      where = '';
+    for (const cat of ['build', 'dredge', 'route', 'defence', 'guard']) {
+      await p.evaluate(cat => {
+        const W = window.wakeline;
+        W.setTool({ kind: 'inspect' });
+        W.ui.cat = null;
+        W.renderToolbar();
+        document.querySelector(`#tools [data-cat="${cat}"]`).click();
+        document.querySelector('#tray .tc:not([aria-disabled])').click();
+      }, cat);
+      await settled(p, 2);
+      wrong.push(...(await audit(p, cat + ' tray', '#dock')));
+      const room = await p.evaluate(
+        () =>
+          document.querySelector('#dock').getBoundingClientRect().top -
+          document.querySelector('#top').getBoundingClientRect().bottom,
+      );
+      if (room < least) [least, where] = [room, cat];
+    }
+    const out = await p.evaluate(() => {
+      const c = [...document.querySelectorAll('.tcan')].find(e => e.getClientRects().length);
+      if (c) c.click();
+      return c ? window.wakeline.ui.tool.kind + document.querySelector('#tray').hidden : 'none';
+    });
+    if (h <= 520) check(out === 'inspecttrue', `${w} × ${h}: Cancel puts the drawing away and brings the tools back`);
+    await p.evaluate(() => {
+      window.wakeline.setTool({ kind: 'inspect' });
+      window.wakeline.ui.cat = null;
+      window.wakeline.renderToolbar();
+    });
+    wrong.push(...(await audit(p, 'top bar', '#top')));
+    await p.evaluate(() => window.wakeline.showWelcome('help'));
+    wrong.push(...(await audit(p, 'help', '#modal')));
+    const size = `${w} × ${h}${wide ? ' with wide letters' : ''}`;
+    check(
+      !wrong.length,
+      `${size}: nothing is covered, cut off, too small to tap or zooms the page ${wrong.slice(0, 5).join('; ')}`,
+    );
+    check(least >= 80, `${size}: with any tool in hand there are at least ${Math.round(least)} px of map (${where})`);
+    finish(errs);
+    await b.close();
+  }
+});
+
+await section("What a producer's panel and the board say about the same cargo", async () => {
+  const { b, p, errs } = await play({ save: check.fixture('wakeline-v12-1.0.0') });
+  const r = await p.evaluate(() => {
+    const W = window.wakeline,
+      s = W.state,
+      o = s.inds.find(
+        i =>
+          W.Sim.IND[i.type].base &&
+          s.routes.some(r => r.stops.some(t => W.Sim.catchment(s, W.Sim.termById(s, t)).inds.includes(i))),
+      );
+    W.ui.paused = true;
+    // the case a player reported: all of it reaches a quay, and rival ships load most of it there
+    Object.assign(o, { lastMade: 200, lastMoved: 200, lastCarried: 44, lastTaken: 128, made: 50, carried: 20 });
+    s.requests = [
+      {
+        id: 1,
+        key: 'carry',
+        text: `Carry 60% of ${o.name}'s output for a month`,
+        target: o.id,
+        reward: 35000,
+        months: 15,
+        deadline: s.month + 9,
+        start: s.month,
+      },
+    ];
+    W.select({ x: o.x, y: o.y });
+    const panel = document.querySelector('#panel').innerText;
+    W.openPanel('board');
+    return { panel, board: document.querySelector('#panel .req').innerText };
+  });
+  check(
+    /Taken by your ships\s+22%/.test(r.panel) &&
+      /Taken by rival ships\s+64%/.test(r.panel) &&
+      /Reached a quay\s+100%/.test(r.panel),
+    'the panel says who took it: ' + r.panel.match(/Taken by your ships[\s\S]*?100%/)?.[0].replace(/\s+/g, ' '),
+  );
+  check(
+    /Your ships took 22% last month, rivals 64%; 40% so far this month/.test(r.board),
+    'the request says the same, and how this month is going',
+  );
+  check(
+    /[Rr]ival ships|add a ship|waiting on your quay/.test(r.board),
+    'and what to do about it: ' + r.board.split('\n').find(l => /rival|ship|quay/i.test(l) && !/took/.test(l)),
+  );
+  finish(errs);
+  await b.close();
 });
 
 await section('Changing a route from the Routes panel', async () => {

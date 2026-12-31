@@ -106,3 +106,9 @@ The simulation passes scripted tests, but scripts do not notice what is confusin
 60. Did you change a route's stops, or move ships to another route? Was the figure it showed enough to decide by?
 61. Which sounds did you switch off, and would you want music?
 62. Is there anything in the top bar that still moves when you go to click it?
+
+## Version 1.3.1
+
+63. Did a request to carry 60% of an output make sense, and did the board tell you what was holding it back?
+64. When did you first meet pirates, and did you know why they had come and how to be rid of them?
+65. On a phone: which make and browser, and was anything covered, too small to tap, or did the page ever zoom or move by itself?

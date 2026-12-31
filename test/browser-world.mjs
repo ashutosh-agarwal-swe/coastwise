@@ -455,7 +455,7 @@ await section(
     const board = await p.evaluate(() => document.querySelector('#panel').innerText);
     check(
       /Towns losing patience/.test(board) &&
-        new RegExp(info.town + ': 5 missed').test(board) &&
+        new RegExp(info.town + ': 5 to put right').test(board) &&
         /pirates: \d boat/.test(board),
       'the Harbour board lists the towns losing patience, and which have pirates',
     );

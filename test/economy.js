@@ -576,6 +576,12 @@ const check = require('./lib/check.cjs');
           for (let m = 0; m < 36 && pay === 99; m++) {
             month(s);
             cum += r.route.lastIncome - r.route.lastCost - 400;
+            // pirates may take the only tanker: a player buys it back, and that comes off what it has earned
+            for (const sh of s.ships)
+              if (sh.seized) {
+                cum -= sh.seized.price;
+                Sim.payRansom(s, sh.id);
+              }
             if (cum >= invest) pay = m + 1;
           }
           out.push(pay);

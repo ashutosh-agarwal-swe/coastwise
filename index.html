@@ -379,6 +379,12 @@
       input[type='range']:disabled {
         opacity: 0.4;
       }
+      .went td:last-child {
+        width: 34%;
+      }
+      .went .meter {
+        width: 100%;
+      }
       .edit {
         margin-top: 8px;
         padding: 8px 10px;
@@ -606,6 +612,7 @@
         width: 330px;
         max-width: calc(100vw - 20px);
         max-height: calc(100vh - var(--hdr, 78px) - var(--dockh, 150px) - 24px);
+        max-height: calc(100dvh - var(--hdr, 78px) - var(--dockh, 150px) - 24px);
         overflow: hidden;
       }
       #guide.learn .ctls {
@@ -1296,6 +1303,12 @@
         font-size: 12px;
         vertical-align: baseline;
       }
+      .tcs {
+        display: contents;
+      }
+      .tcan {
+        display: none;
+      }
       #tray {
         display: flex;
         gap: 6px;
@@ -1515,6 +1528,76 @@
           padding: 6px 9px;
         }
       }
+      /* Short screens (a phone on its side): one line across the top, with the speed buttons, the cash and the date at the
+   left and the panel buttons scrolling beside them. The rest of the figures are in Finance, Goals and Fleet. */
+      @media (max-height: 520px) {
+        #top {
+          flex-direction: row;
+          align-items: center;
+          gap: 10px;
+          padding: 5px 8px;
+        }
+        #top .bar {
+          flex: none;
+          flex-wrap: nowrap;
+          gap: 10px;
+          max-width: 58%;
+        }
+        .pin {
+          align-self: center;
+        }
+        .stats {
+          flex: none;
+          order: 1;
+        }
+        .stats .stat:not(:first-child),
+        #coname {
+          display: none;
+        }
+        /* wide enough for eight digits, so the buttons after it stay put whatever the cash is */
+        .stat {
+          flex: none;
+          width: 98px;
+        }
+        .stat b {
+          font-size: 15px;
+        }
+        .brand {
+          order: 2;
+          flex: 0 1 150px;
+          min-width: 0;
+          border: 0;
+          padding: 0;
+        }
+        #top .btns {
+          flex: 1 1 0;
+          min-width: 0;
+          width: auto;
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        #top .btns > * {
+          flex: none;
+        }
+        /* the panels first, then the map overlay */
+        #ovl {
+          max-width: 120px;
+          order: 1;
+        }
+        #guide {
+          right: auto;
+          max-width: min(330px, calc(100vw - 90px));
+        }
+        body.panel-open #guide {
+          display: none;
+        }
+      }
+      @media (max-height: 520px) and (max-width: 720px) {
+        .brand {
+          display: none;
+        }
+      }
       @media (max-width: 600px), (max-height: 520px) {
         #tools {
           flex-wrap: nowrap;
@@ -1677,6 +1760,151 @@
       }
       body.panel-open #camctl {
         display: none;
+      }
+
+      /* ---- fingers. The page is a game, not a document: it does not bounce, select its labels or show link menus on a long
+   press, and two quick taps on a button are two taps, not a zoom. Text in the panels and dialogs can still be pinched larger. */
+      html,
+      body {
+        overscroll-behavior: none;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      button,
+      select,
+      label,
+      summary,
+      a {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #gl,
+      #top,
+      #dock,
+      #camctl,
+      #legend,
+      #guide,
+      #speed {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #panel,
+      #tray,
+      #tools,
+      #top .btns {
+        overscroll-behavior: contain;
+      }
+      /* an iPhone zooms the whole page in when a box with smaller text is tapped, and leaves it so */
+      body.touch select,
+      body.touch textarea,
+      body.touch input:not([type='checkbox']):not([type='radio']):not([type='range']) {
+        font-size: 16px !important;
+        min-height: 40px;
+      }
+      body.touch input.days {
+        width: 64px;
+      }
+      body.touch label.chk,
+      body.touch .field.inline:has(input[type='checkbox']) {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+      }
+      body.touch input[type='range'] {
+        height: 44px;
+      }
+      body.touch #panel table a,
+      body.touch #panel ul a,
+      body.touch #panel .cap a {
+        display: inline-block;
+        padding: 9px 0;
+        min-width: 44px;
+      }
+      /* phones: what is being drawn sits above the cards it was picked from, which keep to one row of names */
+      @media (max-width: 600px), (max-height: 520px) {
+        #tray.side {
+          flex-direction: column;
+          overflow: visible;
+          width: calc(100vw - 20px);
+        }
+        #tray.side .tcs {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        #tray.side .tc {
+          width: auto;
+          min-height: 40px;
+          justify-content: center;
+        }
+        #tray.side .tc small {
+          display: none;
+        }
+        #tray.side .trayside {
+          order: -1;
+          position: static;
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 4px 12px;
+          padding: 2px 4px;
+          border: 0;
+          width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        #tray.side .trayside > label {
+          flex: 1 1 100%;
+        }
+        #tray.side .trayside > span {
+          max-width: none;
+        }
+        #tray.side .trayside .row,
+        #tray.side .trayside .ship {
+          max-width: 100%;
+          margin: 0;
+        }
+        #tray.side .trayside label,
+        #tray.side .trayside select {
+          flex: 1 1 auto;
+          min-width: 0;
+          max-width: 100%;
+          margin: 0;
+        }
+      }
+      /* upright phones: the panel buttons come before the map overlay, and the general hint and the tilt buttons leave their
+   room to an open panel or to what is being drawn */
+      @media (max-width: 600px) {
+        #ovl {
+          order: 1;
+        }
+        body.panel-open #dock #status:not(.info),
+        body.tray-side #dock #status:not(.info),
+        body.tray-side #camctl {
+          display: none;
+        }
+      }
+      #panel table .num + .num,
+      #panel th.num {
+        padding-left: 6px;
+      }
+      /* held sideways there is no height for all of it: the cards and the tools make way until it is done or cancelled */
+      @media (max-height: 520px) {
+        body.tray-side #tools,
+        #tray.side .tcs {
+          display: none;
+        }
+        #tray.side .tcan {
+          display: inline-block;
+        }
+      }
+      @media (max-height: 360px) {
+        body.touch.tray-open .tc {
+          min-height: 40px;
+          justify-content: center;
+        }
       }
     </style>
   </head>

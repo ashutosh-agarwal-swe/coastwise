@@ -2880,8 +2880,18 @@
       if (dig > 3) return false;
       const t = s.terms.find(q => !q.builtin && q.x === x && q.y === y);
       if (t && !loseTerminal(s, t)) return 'later';
+      const loseDefence = d => {
+        s.defences.splice(s.defences.indexOf(d), 1);
+        ev(
+          s,
+          'bad',
+          `The sea has taken the ${DEFENCES[d.type].name.toLowerCase()} at ${nearestTownName(s, d.x, d.y)}.`,
+          d.x,
+          d.y,
+        );
+      };
       const d0 = defenceAt(s, x, y);
-      if (d0) s.defences.splice(s.defences.indexOf(d0), 1);
+      if (d0) loseDefence(d0);
       const hgt = -s.depth[i],
         tip = DIRS8.filter(([dx, dy]) => s.depth[idx(x + dx, y + dy)] > 0.2).length;
       const before = depthsIn(s, x - 1, y - 1, x + 1, y + 1);
@@ -2902,16 +2912,7 @@
       if (hgt > stackHigh(s) && tip >= 5 && STACK_COASTS.includes(coastOf(s)) && rnd(s) < 0.5) s.stack[i] = 1;
       // a groin or seawall left standing in the water is gone too
       for (const d of [...(s.defences || [])])
-        if (d.type !== 'breakwater' && s.depth[idx(d.x, d.y)] > 0.2) {
-          s.defences.splice(s.defences.indexOf(d), 1);
-          ev(
-            s,
-            'bad',
-            `The sea has taken the ${DEFENCES[d.type].name.toLowerCase()} at ${nearestTownName(s, d.x, d.y)}.`,
-            d.x,
-            d.y,
-          );
-        }
+        if (d.type !== 'breakwater' && s.depth[idx(d.x, d.y)] > 0.2) loseDefence(d);
       waterChanged(s, x - 1, y - 1, x + 1, y + 1, before);
       depositSand(s, x, y, 2, 0.45);
       s.dirty.objects = true;
@@ -5530,8 +5531,13 @@
       for (const { c } of wanted) {
         if (room <= 0) break;
         const w = t.waiting[c];
-        const take = Math.min(room, Math.floor(rival ? w * (neglectedStop(s, t) ? 0.75 : 0.5) : w)); // rivals win half of what is waiting, more where you have let a route go
+        // rivals win half of what is waiting at each call, more where you have let a route go, up to their part of it
+        const take = Math.min(
+          room,
+          Math.floor(rival ? Math.min(w * (neglectedStop(s, t) ? 0.75 : 0.5), rivalsMayTake(s, t, c)) : w),
+        );
         if (take < 1) continue;
+        if (rival && t.rivalDue && t.rivalDue[c]) t.rivalDue[c] = Math.max(0, t.rivalDue[c] - take);
         t.waiting[c] = w - take;
         room -= take;
         loaded += take;
@@ -5545,6 +5551,21 @@
       }
       return loaded;
     }
+    // Halving what waits at every call would leave you next to nothing where rival ships call often, however many ships you
+    // add. So of the cargo that comes to a terminal of yours that your own ships load, rivals between them get no more
+    // than their part (RIVAL_PART, more once you have let its routes go). What your ships never load is theirs to take.
+    const RIVAL_PART = 0.3,
+      RIVAL_PART_NEGLECTED = 0.6;
+    function rivalsMayTake(s, t, c) {
+      if (t.owner || c === 'pax') return Infinity;
+      const yours = s.routes.some(
+        r =>
+          SHIPS[r.shipType].carries.includes(c) &&
+          r.stops.some((id, k) => id === t.id && (!orderOf(r, k).load || orderOf(r, k).load.includes(c))) &&
+          s.ships.some(sh => sh.route === r.id && !sh.charter),
+      );
+      return yours ? (t.rivalDue && t.rivalDue[c]) || 0 : Infinity;
+    }
     // a share of a terminal's stock of c leaves on a ship: each source's part goes down by that share, and when the
     // ship is yours, the industry or town it came from is credited with carrying it
     function takeFrom(s, t, c, frac, r) {
@@ -5553,8 +5574,10 @@
       for (const id of Object.keys(m)) {
         const part = m[id] * Math.min(1, frac);
         m[id] -= part;
-        if (r) {
-          const o = s.inds.find(x => x.id === +id) || s.towns.find(x => x.id === +id);
+        const o = s.inds.find(x => x.id === +id) || s.towns.find(x => x.id === +id);
+        if (!r) {
+          if (o && o.kind !== 'town') o.taken = (o.taken || 0) + part; // what rival ships loaded, for the industry's panel
+        } else {
           if (o) o.carried = (o.carried || 0) + part;
           const took = r.took || (r.took = {});
           took[id] = (took[id] || 0) + part;
@@ -5576,10 +5599,12 @@
         }
         if (c === 'pax' || towns.length) return;
       }
-      const ind = cat.inds.find(o => (IND[o.type].accepts || []).includes(c));
-      if (ind) {
-        ind.received[c] = (ind.received[c] || 0) + amt;
-        ind.pending += amt * ratioOf(IND[ind.type], c);
+      // every buyer in reach shares what is landed, and a request for any of them counts the whole of it
+      const buyers = cat.inds.filter(o => (IND[o.type].accepts || []).includes(c));
+      for (const ind of buyers) {
+        const part = amt / buyers.length;
+        ind.received[c] = (ind.received[c] || 0) + part;
+        ind.pending += part * ratioOf(IND[ind.type], c);
         if (!rival)
           for (const r of s.requests) if (r.key === 'deliver' && r.target === ind.id && r.cargo === c) r.got += amt;
       }
@@ -5721,6 +5746,11 @@
             const src = t.src || (t.src = {}),
               m = src[c] || (src[c] = {});
             m[o.id] = (m[o.id] || 0) + t.waiting[c] - was;
+            if (!t.owner && c !== 'pax' && s.rivals.length) {
+              const due = t.rivalDue || (t.rivalDue = {}),
+                part = neglectedStop(s, t) ? RIVAL_PART_NEGLECTED : RIVAL_PART;
+              due[c] = Math.min(t.waiting[c], (due[c] || 0) + (t.waiting[c] - was) * part);
+            }
           }
           if (t.owner) t.rivalShare = sh;
         }
@@ -6087,6 +6117,8 @@
         o.lastMoved = Math.round(o.moved);
         o.lastCarried = Math.round(o.carried || 0);
         o.carried = 0;
+        o.lastTaken = Math.round(o.taken || 0);
+        o.taken = 0;
         o.lastReceived = o.received;
         o.received = {};
         if (D.base) {
@@ -6224,7 +6256,7 @@
         ev(
           s,
           'info',
-          'The gentle start is over. Discounts and interest-free borrowing fade out over the next 12 months.',
+          'The gentle start is over. Discounts and interest-free borrowing fade out over the next 12 months, and pirates may take to the sea: coast guard ships are in the dock.',
         );
       if (s.sandbox) {
         if (s.books) s.books.capital += Math.max(0, SANDBOX_MONEY - s.money); // topped up by its owner
@@ -7031,6 +7063,10 @@
     // from a coast guard ship that chases them: a cutter or patrol boat can catch them, a tender cannot. Meeting a town's
     // requests lowers its count; at zero its pirates give up and release what they hold. Sunk boats are rebuilt after
     // three months while the town is still at odds with the board.
+    // Missed requests are not the only way to it, or a company that meets them would have the sea to itself: when no town has
+    // been at it for a year (LAWLESS.calm), one that no ship of yours serves, on the water your cargo routes use, takes to
+    // piracy by itself, with one boat and a second after a year. It has one grievance, so a request met there, or your ships
+    // carrying its people, puts an end to it.
     // Coast guard ships patrol around a spot or are posted between up to three ports. One within reach of an attack
     // drives the pirates off, unless it fails: a tender half the time, a cutter one time in five, a patrol boat never. When it belongs to another line, the owner of the ship it protected pays that line 5% of
     // the ship's value and the cargo aboard (5% of the ship's value when it frees a held ship), the same way round for
@@ -7040,6 +7076,7 @@
       PIRATE_MAX = 9,
       PIRATE_BOATS = 2,
       PIRATE_BOATS_MAX = 4,
+      LAWLESS = { calm: 12, chance: 0.25, boats: 1, most: 2 },
       PIRATE_REBUILD = 3;
     const PIRATE = { name: 'Pirate boat', draft: 1, speed: 0.55, sight: 12, range: 32, reach: 0.8, flee: 6 };
     const RANSOM_CHANCE = 1 / 10000,
@@ -7419,11 +7456,15 @@
       return waterNear(s, t.x + 0.5, t.y + 0.5, PIRATE.draft, 6, null);
     }
     function pirateBoats(s, t) {
+      const angry = (t.misses || 0) >= PIRATE_AT;
       return Math.min(
-        PIRATE_BOATS_MAX,
-        PIRATE_BOATS + Math.floor((s.month - (t.pirateSince == null ? s.month : t.pirateSince)) / 12),
+        angry ? PIRATE_BOATS_MAX : LAWLESS.most,
+        (angry ? PIRATE_BOATS : LAWLESS.boats) +
+          Math.floor((s.month - (t.pirateSince == null ? s.month : t.pirateSince)) / 12),
       );
     }
+    // how many it sent out a month ago: having that many still, it adds one; having fewer, it is rebuilding
+    const pirateBoatsBefore = (s, t) => pirateBoats({ month: s.month - 1 }, t);
     function launchPirates(s, t, n) {
       const h = t.harbour != null && wetMax(s, t.harbour, PIRATE.draft) ? t.harbour : harbourOf(s, t);
       if (h < 0) return 0;
@@ -7451,8 +7492,56 @@
       s.dirty.objects = true;
       return n;
     }
+    // The town that takes to piracy by itself: not one your ships serve, with a harbour on the water of one of your cargo
+    // routes (of any route, for a company that carries no cargo) and near enough for its boats to reach the ships on it. The nearest few are as likely as each other.
+    function lawlessTown(s) {
+      const lanes = [],
+        busy = s.routes.filter(r => s.ships.some(sh => sh.route === r.id && !sh.charter)),
+        cargo = busy.filter(r => SHIPS[r.shipType].kind !== 'pax');
+      for (const r of cargo.length ? cargo : busy) {
+        for (let k = 0; k < r.stops.length; k++) {
+          const a = termById(s, r.stops[k]),
+            b = termById(s, r.stops[(k + 1) % r.stops.length]),
+            p = a && b && findPath(s, a.berth, b.berth, SHIPS[r.shipType].draft);
+          if (p) for (let i = 0; i < p.length; i += 4) lanes.push(p[i]);
+        }
+      }
+      if (!lanes.length) return null;
+      const near = [];
+      for (const t of s.towns) {
+        if (t.lastCarried || (t.lastServed && TOWN_CARGO.some(c => t.lastServed[c] > 0))) continue;
+        const h = harbourOf(s, t);
+        if (h < 0) continue;
+        const comp = s.comp[PIRATE.draft][h];
+        let d = Infinity;
+        for (const i of lanes)
+          if (s.comp[PIRATE.draft][i] === comp) d = Math.min(d, dist(i % N, (i / N) | 0, t.x, t.y));
+        if (d <= PIRATE.range * 0.75) near.push({ t, d });
+      }
+      if (!near.length) return null;
+      near.sort((a, b) => a.d - b.d || a.t.id - b.t.id);
+      return near[Math.floor(rnd(s) * Math.min(4, near.length))].t;
+    }
     function piratesMonthly(s) {
       if (s.scenario) return;
+      // a town with one grievance left is won back by being served, as well as by a request met
+      for (const t of s.towns) if (t.pirates && t.misses === 1 && t.lastCarried > 0) easeTown(s, t);
+      if (s.towns.some(t => t.pirates)) s.pirateCalm = s.month;
+      else if (!gentle(s) && s.month - (s.pirateCalm ?? -LAWLESS.calm) >= LAWLESS.calm && rnd(s) < LAWLESS.chance) {
+        const t = lawlessTown(s);
+        if (t) {
+          Object.assign(t, { pirates: true, misses: Math.max(1, t.misses || 0), missAt: s.month });
+          Object.assign(t, { rebuildAt: s.month, pirateSince: s.month });
+          s.pirateCalm = s.month;
+          ev(
+            s,
+            'bad',
+            `Pirates sail from ${t.name}. No ship of yours serves it, and some of its people have taken to raiding: they take cargo ships within about ${PIRATE.range} tiles and hold them until they are bought back or a coast guard ship sinks the boat. Carry its people, or meet its request on the harbour board, and they give up.`,
+            t.x,
+            t.y,
+          );
+        }
+      }
       for (const t of s.towns)
         if (t.misses && s.month - (t.missAt ?? s.month) >= FORGIVE) {
           t.missAt = s.month;
@@ -7485,7 +7574,7 @@
             ev(
               s,
               'warn',
-              `${t.name} has ${want > PIRATE_BOATS && have >= PIRATE_BOATS ? 'added a pirate boat: it now sends out ' + want : 'built new pirate boats'}.`,
+              `${t.name} has ${want > have && have >= pirateBoatsBefore(s, t) ? 'added a pirate boat: it now sends out ' + want : 'built new pirate boats'}.`,
               t.x,
               t.y,
             );
@@ -8361,33 +8450,85 @@
           if (!why || why === 'Not enough money') yield berthFor(s, x, y);
         }
     }
+    // The waters a ship of these drafts could load or land at beside a place: draft and stretch of water, one for each.
+    function watersBy(s, o, drafts, quays = quaysBy) {
+      const waters = new Set();
+      for (const b of quays(s, o))
+        for (const d of drafts) if (b >= 0 && s.comp[d][b] >= 0) waters.add(d + ':' + s.comp[d][b]);
+      return waters;
+    }
+    const shareWater = (a, b) => [...a].some(w => b.has(w));
+    // the drafts of the ships you can buy today that carry a cargo
+    const draftsFor = (s, c) => [
+      ...new Set(
+        Object.values(SHIPS)
+          .filter(S => S.carries.includes(c) && unlockedAt(s, S.unlock) && soldHere(s, S))
+          .map(S => S.draft),
+      ),
+    ];
+    // Whether a cargo can be taken between a place and one of these others, the nearest looked at first.
+    function canShip(s, o, others, c) {
+      const drafts = draftsFor(s, c),
+        list = others.sort((a, b) => dist(o.x, o.y, a.x, a.y) - dist(o.x, o.y, b.x, b.y));
+      if (!drafts.length || !list.length) return false;
+      const here = watersBy(s, o, drafts);
+      return here.size > 0 && list.some(q => shareWater(here, watersBy(s, q, drafts)));
+    }
     // Whether a producer's cargo has somewhere to go: a buyer on your land, on the same water as the producer for a ship you
     // can buy today that carries the cargo.
     function canSell(s, o) {
-      const c = IND[o.type].makes,
-        drafts = [
-          ...new Set(
-            Object.values(SHIPS)
-              .filter(S => S.carries.includes(c) && unlockedAt(s, S.unlock) && soldHere(s, S))
-              .map(S => S.draft),
-          ),
-        ];
-      if (!drafts.length) return false;
-      const buyers = [
-        ...s.inds.filter(q => (IND[q.type].accepts || []).includes(c)),
-        ...(TOWN_CARGO.includes(c) ? s.towns : []),
-      ]
-        .filter(q => owns(s, q.x, q.y))
-        .sort((a, b) => dist(o.x, o.y, a.x, a.y) - dist(o.x, o.y, b.x, b.y));
-      if (!buyers.length) return false;
-      const waters = new Set();
-      for (const b of quaysBy(s, o)) for (const d of drafts) if (s.comp[d][b] >= 0) waters.add(d + ':' + s.comp[d][b]);
-      if (!waters.size) return false;
-      return buyers.some(q => {
-        for (const b of quaysBy(s, q))
-          for (const d of drafts) if (s.comp[d][b] >= 0 && waters.has(d + ':' + s.comp[d][b])) return true;
-        return false;
-      });
+      const c = IND[o.type].makes;
+      return canShip(
+        s,
+        o,
+        [
+          ...s.inds.filter(q => (IND[q.type].accepts || []).includes(c)),
+          ...(TOWN_CARGO.includes(c) ? s.towns : []),
+        ].filter(q => owns(s, q.x, q.y)),
+        c,
+      );
+    }
+    // Whether an industry can be brought a cargo: something that makes it, on your land or out at sea, can ship it there.
+    // A maker that needs a cargo itself counts only if that is made somewhere.
+    function canSupply(s, o, c) {
+      const makers = k => s.inds.filter(q => IND[q.type].makes === k && (IND[q.type].offshore || owns(s, q.x, q.y)));
+      return canShip(
+        s,
+        o,
+        makers(c).filter(q => IND[q.type].base || IND[q.type].accepts.some(k => makers(k).length)),
+        c,
+      );
+    }
+    // Whether a passenger ship you can buy today could sail between a town and another on your land.
+    function* piersBy(s, t) {
+      for (const q of s.terms) if (q.type === 'paxterm' && !q.owner && catchment(s, q).towns.includes(t)) yield q.berth;
+      const r = BUILD.paxterm.radius + townRadius(t);
+      for (let y = t.y - r; y <= t.y + r; y++)
+        for (let x = t.x - r; x <= t.x + r; x++) {
+          const why = placeCheck(s, 'paxterm', x, y);
+          if (!why || why === 'Not enough money') yield berthFor(s, x, y);
+        }
+    }
+    function canVisit(s, t) {
+      const drafts = draftsFor(s, 'pax'),
+        here = watersBy(s, t, drafts, piersBy);
+      return (
+        here.size > 0 &&
+        s.towns
+          .filter(q => q !== t && owns(s, q.x, q.y))
+          .sort((a, b) => dist(t.x, t.y, a.x, a.y) - dist(t.x, t.y, b.x, b.y))
+          .some(q => shareWater(here, watersBy(s, q, drafts, piersBy)))
+      );
+    }
+    // one of a list that passes the test, picked as pickFor does, or null
+    function pickWhere(s, list, ok) {
+      const c = [...list];
+      while (c.length) {
+        const p = pickFor(s, c);
+        if (ok(p)) return p;
+        c.splice(c.indexOf(p), 1);
+      }
+      return null;
     }
     const GROW_REWARD = 35000;
     const REQUESTS = {
@@ -8396,8 +8537,8 @@
           const c = s.towns.filter(
             t => owns(s, t.x, t.y) && !s.terms.some(x => x.type === 'paxterm' && catchment(s, x).towns.includes(t)),
           );
-          if (!c.length) return null;
-          const t = pickFor(s, c);
+          const t = pickWhere(s, c, q => canVisit(s, q));
+          if (!t) return null;
           return { text: `Start a passenger service to ${t.name}`, target: t.id, reward: 30000, months: 15 };
         },
         // met when your own ships carried passengers from the town last month (a rival's service does not count)
@@ -8409,9 +8550,11 @@
       deliver: {
         make: s => {
           const c = s.inds.filter(o => IND[o.type].accepts && owns(s, o.x, o.y));
-          if (!c.length) return null;
-          const o = pickFor(s, c),
-            cg = IND[o.type].accepts[Math.floor(rnd(s) * IND[o.type].accepts.length)];
+          // a cargo that can be brought there: one with no maker, or cut off by land, would only be a request to miss
+          let can = [];
+          const o = pickWhere(s, c, q => (can = IND[q.type].accepts.filter(k => canSupply(s, q, k))).length > 0);
+          if (!o) return null;
+          const cg = can[Math.floor(rnd(s) * can.length)];
           const n = 400 + Math.floor(rnd(s) * 5) * 100;
           return {
             text: `Deliver ${n} ${CARGO[cg].unit} of ${CARGO[cg].name.toLowerCase()} to ${o.name}`,
@@ -8429,12 +8572,7 @@
         // only a producer whose cargo a ship could take to a buyer on your land: one that has none is passed over for another
         make: s => {
           const c = s.inds.filter(o => IND[o.type].base && owns(s, o.x, o.y));
-          let o = null;
-          while (c.length && !o) {
-            const p = pickFor(s, c);
-            if (canSell(s, p)) o = p;
-            else c.splice(c.indexOf(p), 1);
-          }
+          const o = pickWhere(s, c, q => canSell(s, q));
           if (!o) return null;
           return { text: `Carry 60% of ${o.name}'s output for a month`, target: o.id, reward: 35000, months: 15 };
         },
@@ -8448,8 +8586,8 @@
         // only a town that can grow a tenth before it reaches the most a town holds
         make: s => {
           const tw = s.towns.filter(t => owns(s, t.x, t.y) && growGoal(t) <= TOWN_MAX);
-          if (!tw.length) return null;
-          const t = pickFor(s, tw);
+          const t = pickWhere(s, tw, q => canVisit(s, q));
+          if (!t) return null;
           const goal = growGoal(t);
           return {
             text: `Help ${t.name} grow to ${goal.toLocaleString('en-US')} people`,
@@ -8854,7 +8992,7 @@
         id: 'guard',
         text: () => 'Buy a coast guard ship and post it at your ports',
         hint: () =>
-          `Towns remember the Harbour board requests you miss. At ${PIRATE_AT} misses, from the third year, a town turns to piracy: its boats raid loaded cargo ships and hold them for a price. In the dock, click Coast guard, then Tender, click one to three of your terminals, then Buy. A tender fails half the time; cutters and patrol boats, unlocked later, do better.`,
+          `Towns remember the Harbour board requests you miss. At ${PIRATE_AT} misses, from the third year, a town turns to piracy: its boats raid loaded cargo ships and hold them for a price. So may a town none of your ships serve. In the dock, click Coast guard, then Tender, click one to three of your terminals, then Buy. A tender fails half the time; cutters and patrol boats, unlocked later, do better.`,
         cat: 'guard',
         reward: GUARDS.tender.price,
         check: s => (s.guards || []).some(g => !g.owner && !GUARDS[g.type].breaker),
@@ -9814,7 +9952,7 @@
   misses mode money month monthDelivered months moved n name off ok onboard orders owned owner pace paid passes passes0 path pending pi pilot piloted pilots
   pirateSince pirates playSec pop posts price prize prod profit purchases px py queue queued raided raidedAt ransom ransoms rebuildAt received refunds repairs
   reward rivalShare rivalShips route routes run s sales score seen seenDay seized serves served share ship shipType ships shown shut si silt spent src start state stolen stops
-  streak sunk t target term terms text tick timetable title total touched town trips trust ttWait type unload until upkeep value wait waiting x y yearProfit yx yy assets before books borrowed capital cash depreciation disposal first fresh land last loan net operating overdraft owed retained sheet tax taxCarry taxDue taxPaid taxYear works year escort lastTook missAt safe took ward`.split(
+  streak sunk t target term terms text tick timetable title total touched town trips trust ttWait type unload until upkeep value wait waiting x y yearProfit yx yy assets before books borrowed capital cash depreciation disposal first fresh land last loan net operating overdraft owed retained sheet tax taxCarry taxDue taxPaid taxYear works year escort lastTook missAt safe took ward taken lastTaken rivalDue`.split(
         /\s+/,
       ),
     );
@@ -9890,6 +10028,7 @@
       'guards',
       'pirates',
       'piratesSunk',
+      'pirateCalm',
       'defences',
       'erode',
       'hc0',
@@ -10102,6 +10241,7 @@
       between(s.dockFee, 0, DOCK_FEES.length - 1, 'the dock fee', true);
       between(s.pressure, 0, 1000, 'the rival pressure', true);
       between(s.piratesSunk, 0, 1e9, 'pirates sunk', true);
+      between(s.pirateCalm, 0, 1e6, 'the month pirates were last at sea', true);
       // a scenario must be one the game has, started no later than today, and not both won and lost
       if (s.scenario != null) {
         const sc = s.scenario;
@@ -10144,7 +10284,11 @@
       for (const q of s.inds) {
         numMap(q.received, "an industry's deliveries", true);
         numMap(q.lastReceived, "an industry's deliveries last month", true);
-        nums(q, ['prod', 'made', 'moved', 'lastMade', 'lastMoved', 'pending', 'carried', 'lastCarried'], 'an industry');
+        nums(
+          q,
+          ['prod', 'made', 'moved', 'lastMade', 'lastMoved', 'pending', 'carried', 'lastCarried', 'taken', 'lastTaken'],
+          'an industry',
+        );
       }
       for (const t of s.terms) {
         intList(t.queue, "a terminal's queue");
@@ -10153,6 +10297,7 @@
         numMap(t.moved, "a terminal's moved cargo", true);
         numMap(t.lastMoved, "a terminal's cargo last month", true);
         numMap2(t.src, "where a terminal's cargo came from", true);
+        numMap(t.rivalDue, 'what rival ships may load at a terminal', true);
         numMap(t.aged, "how long a terminal's cargo has waited", true);
         if (t.aged && Object.values(t.aged).some(v => v < 0)) bad('cargo has waited less than no time');
         if (t.limit != null && !QUAY_LIMITS.includes(t.limit)) bad('a terminal has a limit the game never gave');
@@ -10967,6 +11112,8 @@
       },
       // only the tests look at these (test/lib/sim.cjs opens them)
       forTests: {
+        deliverTo,
+        easeTown,
         activeCargo,
         AGE_FROM,
         closeBooks,

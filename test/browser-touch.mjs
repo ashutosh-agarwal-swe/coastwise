@@ -1373,6 +1373,7 @@ await section(
       [1024, 768, 410065],
       [568, 320, 524410],
       [667, 375, 994881, true],
+      [568, 320, 524410, true],
     ]; // again with wide letters, as some phones' fonts have: the tool row used to wrap and push the tray over the shore
     for (const [w, h, seed, wide] of cases) {
       const ctx = await b.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
@@ -1381,7 +1382,7 @@ await section(
       watchErrors(p, errs);
       await p.goto(GAME_URL);
       await ready(p, errs);
-      if (wide) await p.addStyleTag({ content: '#tools button { letter-spacing: .09em }' });
+      if (wide) await p.addStyleTag({ content: '* { letter-spacing: .09em }' });
       await p.evaluate(seed => {
         const W = window.wakeline;
         W.start(W.Sim.create(seed));

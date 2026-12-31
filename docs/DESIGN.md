@@ -308,11 +308,17 @@ A company that stops trying meets three things, each leaning on the one before:
 
 1. **Towns** (`townMoods`, `shutOut`). A town with three requests missed has given up on you: its people stay off your ships and it pays half for cargo, unless a request of its own is open. Meeting one wins it back.
 2. **Shareholders** (`FLAT`, `flatYear`). A year from year 4 is flat when it carries no more than 3% over the best of the nine before it and puts less than 3% of the company's value into it, less what it sold. Money does not count while a third of the towns served are shut. From the fourth flat year in a row they take a fifth of the cash above $100,000; at eight they vote you out. A shipping empire is left alone.
-3. **Rivals** (`neglected`, `neglectAfter`). A route with no new ship, renewal or berth for three years, or for one once two years running have been flat, is worth double to a rival choosing a service, and rivals there take three quarters of what waits instead of half.
+3. **Rivals** (`neglected`, `neglectAfter`). A route with no new ship, renewal or berth for three years, or for one once two years running have been flat, is worth double to a rival choosing a service, and rivals there take three quarters of what waits at each call instead of half, and twice their usual part of the cargo your ships load (`RIVAL_PART`).
 
 None of it applies in the gentle start, the sandbox or scenarios. Two routes and two ships left alone used to last 25 years on 7 maps of 8; now all 8 are gone in their eleventh year. A scripted player who adds a ship or a route a year and renews old ships lasts 25 years on 15 maps of 16.
 
 The board asks a small company for two things at a time, three from 12 ships and four from 30 (`requestsOpen`), with half as long again to do them as before 1.2. A town forgets one miss for every three years without another (`FORGIVE`, `t.missAt`). Pirates ask a fifth of a ship's value (at least $4,000), leave a ship they let go alone for a year (`sh.safe`), and let one go that nobody has paid for in a year (`HELD_MOST`). In 1.1 the ransom was 35%, so paying it lost 8 companies in 16 within 25 years. Now paying keeps 15 of 16.
+
+Before 1.3.1 each call by a rival ship took half of what waited at your terminal, with no limit, so where rivals called often they carried most of a producer's output however many ships you added, and a request to carry 60% of it could not be met. Now rivals build up a claim to 30% of the cargo that arrives (`t.rivalDue`, `RIVAL_PART`; 60% where every route there is neglected), and load no more than that. Passengers, and cargo none of your ships load, are not limited. `o.carried` and `o.taken` record what your ships and rival ships loaded; `o.moved`, which decides whether output grows, is what reached a quay.
+
+Halving the number of requests in 1.2 also halved the misses that make pirates, so they came years late, or never to a company that met its requests. `lawlessTown` is the other way to piracy: once no town has been at it for a year (`s.pirateCalm`), each month brings a one in four chance that a town none of your ships serve, on the water your cargo routes use, turns to it with one boat. `test/board.js` plays whole companies to see that pirates come by the middle of year 4 to those that meet every request as well as to those that ignore them all.
+
+Requests are made only when `canShip`, `canSupply`, `canSell` or `canVisit` finds a berth at both ends on one stretch of water for a ship on sale.
 
 A coast guard ship can be posted, patrol, or escort a cargo route (`mode: 'escort'`, `escortWard`): it sails with the loaded ship of that route nearest to a pirate boat, and leaves it only for a boat within five tiles or one holding a prize.
 

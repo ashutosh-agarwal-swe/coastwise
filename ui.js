@@ -295,11 +295,16 @@
         c =>
           `<button data-cat="${esc(c.id)}" class="tb cat${ui.cat === c.id ? ' open' : ''}${c.tools.some(t => toolKey(t) === toolKey(ui.tool)) ? ' on' : ''}" aria-expanded="${ui.cat === c.id}">${c.label}</button>`,
       ).join('');
+    // where the row of tools scrolls sideways, the one in use is in view
+    const on = nav.querySelector('.cat.open') || nav.querySelector('.tb.on');
+    if (on && nav.scrollWidth > nav.clientWidth)
+      nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
     const tray = $('#tray'),
       cat = CATS.find(c => c.id === ui.cat);
     $('#trayinfo').classList.remove('show'); // shown on short screens only after a tap asks for it
     document.body.classList.toggle('tray-open', !!cat);
     if (!cat) {
+      document.body.classList.remove('tray-side');
       tray.hidden = true;
       $('#trayinfo').hidden = true;
       ui.focus = null;
@@ -309,7 +314,13 @@
 
     $('#trayinfo').hidden = false;
     renderTrayInfo(cat);
+    // a route or coast guard orders being drawn have a box of their own beside the cards (above them on a phone)
+    const side = (cat.id === 'route' && ui.route) || (cat.id === 'guard' && ui.guard),
+      cancel = '<button class="mini tcan">Cancel</button>';
+    tray.classList.toggle('side', !!side);
+    document.body.classList.toggle('tray-side', !!side);
     tray.innerHTML =
+      '<div class="tcs">' +
       cat.tools
         .map((t, k) => {
           if (t.hide && t.hide()) return ''; // sold only on another kind of coast
@@ -318,13 +329,14 @@
           return `<button class="tc${toolKey(t) === toolKey(ui.tool) ? ' on' : ''}" data-t="${esc(k)}" aria-pressed="${toolKey(t) === toolKey(ui.tool)}" title="${esc(t.name + '. ' + t.desc())}" ${locked ? 'aria-disabled="true"' : ''}><b>${esc(t.name)}</b><small>${locked ? 'Unlocks at ' + at.toLocaleString('en-US') + ' units delivered' : esc(t.sub())}</small></button>`;
         })
         .join('') +
+      '</div>' +
       (cat.id === 'route' && ui.route
         ? `<div class="trayside"><span>${ui.route.stops.length} stop${ui.route.stops.length === 1 ? '' : 's'} picked</span>${routeEstimateHtml()}${spareHtml()}
-      <span class="row"><button id="rfin" class="mini primary" ${ui.route.stops.length < 2 ? 'disabled' : ''}>${sparePick() ? 'Open route + move ship' : 'Open route + buy ship'}</button><button id="rcan" class="mini">Clear</button></span></div>`
+      <span class="row"><button id="rfin" class="mini primary" ${ui.route.stops.length < 2 ? 'disabled' : ''}>${sparePick() ? 'Open route + move ship' : 'Open route + buy ship'}</button><button id="rcan" class="mini">Clear</button>${cancel}</span></div>`
         : '') +
       (cat.id === 'guard' && ui.guard
         ? `<div class="trayside">${escortPick()}<span>${ui.guard.escort != null ? 'Sails with the ships of that route' : ui.guard.area != null ? 'Patrol around the marked water' : ui.guard.posts.length ? `Posted between ${ui.guard.posts.length} port${ui.guard.posts.length === 1 ? '' : 's'}` : 'No ports or water picked'}</span>
-      <span class="row"><button id="gfin" class="mini primary" ${ui.guard.area == null && ui.guard.escort == null && !ui.guard.posts.length ? 'disabled' : ''}>${ui.guard.reassign ? 'Give these orders' : `Buy ${esc(Sim.GUARDS[ui.guard.type].name.toLowerCase())}`}</button><button id="gcan" class="mini">Clear</button></span></div>`
+      <span class="row"><button id="gfin" class="mini primary" ${ui.guard.area == null && ui.guard.escort == null && !ui.guard.posts.length ? 'disabled' : ''}>${ui.guard.reassign ? 'Give these orders' : `Buy ${esc(Sim.GUARDS[ui.guard.type].name.toLowerCase())}`}</button><button id="gcan" class="mini">Clear</button>${cancel}</span></div>`
         : '');
     tray.querySelectorAll('.tc').forEach(b => {
       const t = cat.tools[+b.dataset.t];
@@ -342,6 +354,14 @@
       b.onmouseenter = info;
       b.onfocus = info;
       b.onmouseleave = () => renderTrayInfo(cat);
+    });
+    // on a phone held sideways the tools make way for the box, so it has a way out of its own
+    tray.querySelectorAll('.tcan').forEach(b => {
+      b.onclick = () => {
+        setTool({ kind: 'inspect' });
+        ui.cat = null;
+        renderToolbar();
+      };
     });
     const rf = $('#rfin');
     if (rf) rf.onclick = finishRoute;
@@ -1996,12 +2016,47 @@
     const w = PANELS[ui.panel].wire;
     if (w) w(p);
   }
+  // Where a producer's last month went, as shares of what it made: onto your ships, onto rival ones, and what is on your
+  // quays now. Ships can take more than a month's output when there was some waiting from before.
+  function outputOf(o) {
+    const c = IND[o.type].makes,
+      made = o.lastMade || 0;
+    let quay = 0;
+    const routes = new Set();
+    for (const t of s.terms) {
+      if (t.owner) continue;
+      quay += (t.src && t.src[c] && t.src[c][o.id]) || 0;
+      if (t.builtin ? t.ind === o.id : t.type === 'cargoterm' && Sim.catchment(s, t).inds.includes(o))
+        for (const r of s.routes) if (r.stops.includes(t.id) && SHIPS[r.shipType].carries.includes(c)) routes.add(r);
+    }
+    return {
+      made,
+      yours: made ? (o.lastCarried || 0) / made : 0,
+      rivals: made ? (o.lastTaken || 0) / made : 0,
+      quay: Math.round(quay),
+      served: routes.size > 0,
+      tired: Sim.freePlay(s) && [...routes].some(r => Sim.neglected(s, r)),
+      soFar: o.made ? (o.carried || 0) / o.made : 0,
+    };
+  }
+  // what holds a producer's cargo back from your ships, in the order it is worth putting right
+  function carryAdvice(o, f) {
+    if (!f.served) return 'No route of yours loads it yet: build a cargo terminal by it and send ships there.';
+    if (f.yours >= 0.6) return '';
+    if (f.quay > f.made * 0.5) return 'More is waiting on your quay than your ships take: add a ship, or a bigger one.';
+    if (f.rivals > 0.15 && f.tired)
+      return 'Rival ships take more where a route has had nothing new for years: add or renew a ship.';
+    if (f.rivals > 0.15)
+      return 'Rival ships are loading it too: call there more often. A higher dock fee keeps new rivals away (Company).';
+    return 'Your ships did not call often enough: add a ship.';
+  }
   // how much of a producer's output your own ships loaded last month, against the 60% a carry request asks for
   const carryLine = r => {
     const o = s.inds.find(x => x.id === r.target);
-    if (!o || !o.lastMade) return '';
-    const v = (o.lastCarried || 0) / o.lastMade;
-    return `<br>${bar(v / 0.6, v >= 0.6 ? 'good' : '')} ${pct(v)} carried by your ships last month`;
+    if (!o) return '';
+    const f = outputOf(o),
+      why = carryAdvice(o, f);
+    return `<br>${bar(f.yours / 0.6, f.yours >= 0.6 ? 'good' : '')} Your ships took ${pct(f.yours)} last month${f.rivals >= 0.005 ? `, rivals ${pct(f.rivals)}` : ''}; ${pct(f.soFar)} so far this month.${why ? `<small>${why}</small>` : ''}`;
   };
   const bar = (v, cls) =>
     `<span class="meter ${cls || ''}"><i style="width:${Math.round(clamp(v, 0, 1) * 100)}%"></i></span>`;
@@ -2091,7 +2146,7 @@
           return `<div class="rt" style="--rc:${esc(r.color)}"><b>${esc(r.name)}</b> <span class="tag">${S.name}</span>${draftTag(S.draft)}
       <div class="stops">${stops} · ${Math.round(r.len)} tiles round trip</div>
       <div>${ships.length} ship${ships.length === 1 ? '' : 's'}${ships.some(x => x.charter) ? ` (${ships.filter(x => x.charter).length} on charter)` : ''} · last month <b class="${lp >= 0 ? 'up' : 'down'}">${money(lp)}</b> · this year's pace ${money(r.yearProfit)} · ${Math.round(waiting).toLocaleString('en-US')} waiting</div>
-      ${r.pilot === false ? '<div class="cap">No pilots: a 3% chance of running aground at each call</div>' : ''}${r.timetable ? '<div class="cap">Timetabled</div>' : ''}${Sim.freePlay(s) && ships.length && Sim.neglected(s, r) ? '<div class="cap warnline">Nothing new here for years: rivals go for it first and take three quarters of what waits. A new or renewed ship, or a berth, puts that right.</div>' : ''}
+      ${r.pilot === false ? '<div class="cap">No pilots: a 3% chance of running aground at each call</div>' : ''}${r.timetable ? '<div class="cap">Timetabled</div>' : ''}${Sim.freePlay(s) && ships.length && Sim.neglected(s, r) ? '<div class="cap warnline">Nothing new here for years: rivals go for it first and take up to three fifths of its cargo. A new or renewed ship, or a berth, puts that right.</div>' : ''}
       <div class="row"><button class="mini primary" data-add="${esc(r.id)}">Add ship ${money(Sim.shipPrice(s, r.shipType))}</button><button class="mini" data-sell="${esc(r.id)}" ${ships.length ? '' : 'disabled'}>Sell one</button><button class="mini${ui.orders === r.id ? ' on' : ''}" data-ord="${esc(r.id)}" aria-expanded="${ui.orders === r.id}">Orders</button><button class="mini${editing(r, 'stops') ? ' on' : ''}" data-stops="${esc(r.id)}" aria-expanded="${editing(r, 'stops')}">Change stops</button><button class="mini${editing(r, 'ships') ? ' on' : ''}" data-ships="${esc(r.id)}" aria-expanded="${editing(r, 'ships')}" ${ships.length ? '' : 'disabled'}>Move ships</button><button class="mini" data-show="${esc(r.id)}">Show</button><button class="mini danger" data-del="${esc(r.id)}">Close route</button></div>${editing(r, 'stops') ? stopsBox(r) : editing(r, 'ships') ? shipsBox(r, ships) : ''}${more}${renewRow(r)}</div>`;
         })
         .join('') +
@@ -2647,7 +2702,7 @@
                 `<tr><td><span class="k" style="background:${esc(r.color)}"></span>${esc(r.name)}</td><td>${r.routes.map(x => esc(x.name)).join(', ')}</td><td class="num">${(r.lastDelivered || 0).toLocaleString('en-US')}</td></tr>`,
             )
             .join('')}</tbody></table>
-      <p class="cap">Your share of cargo moved last month: <b>${Sim.marketShare(s) == null ? 'none moved yet' : Math.round(Sim.marketShare(s) * 100) + '%'}</b>. Rivals take up to half of the cargo waiting at the terminals they call at, three quarters on routes you have let go, and use your berths.</p>`
+      <p class="cap">Your share of cargo moved last month: <b>${Sim.marketShare(s) == null ? 'none moved yet' : Math.round(Sim.marketShare(s) * 100) + '%'}</b>. Where your ships load a cargo, rivals get up to three tenths of it between them, and up to three fifths on routes you have let go. They take up to half of the passengers waiting at each call, and use your berths.</p>`
         : `<p class="cap">${Sim.gentle(s) ? 'No rivals during the gentle start. After it, other lines may start services between your terminals.' : 'No rival lines call at your terminals right now.'}</p>`
     }
     <label class="field">Your fares <select id="fare">${Sim.FARES.map((f, k) => `<option value="${k}" ${k === (s.fareNext ?? s.fareLevel ?? 1) ? 'selected' : ''}>${f.name}: ${f.pay === 1 ? 'standard pay' : (f.pay > 1 ? '+' : '−') + Math.round(Math.abs(f.pay - 1) * 100) + '% pay'}, ${drawText(f)}</option>`).join('')}</select></label>
@@ -2746,7 +2801,7 @@
             .map(r => {
               const left = r.deadline - s.month;
               const town = Sim.requestTown(s, r),
-                tm = town && town.misses ? ` · ${esc(town.name)} has ${esc(town.misses)} missed` : '';
+                tm = town && town.misses ? ` · ${esc(town.name)} has ${esc(town.misses)} to put right` : '';
               return `<div class="req"><b>${esc(r.text)}</b>${r.key === 'deliver' ? `<br>${bar(r.got / r.n, 'good')} ${Math.round(r.got)} / ${esc(r.n)}` : r.key === 'carry' ? carryLine(r) : r.key === 'growTown' ? growLine(r) : ''}<small>${r.reward ? `Reward ${money(r.reward)}` : 'No cash, but the town remembers it'} · ${left} month${left === 1 ? '' : 's'} left${tm}</small></div>`;
             })
             .join('')
@@ -2778,8 +2833,8 @@
     if (s.scenario) return '';
     const ts = s.towns.filter(t => t.misses).sort((a, b) => b.misses - a.misses);
     if (!ts.length) return '';
-    return `<h3>Towns losing patience</h3><p class="cap">Each missed request counts against its town (or the town nearest its industry). From the third year, at ${Sim.PIRATE_AT} a town turns to piracy, its people stay off your ships and it pays half for cargo; meeting one wins its people back, and each brings the count down until, at zero, its pirates give up. Three years without another miss brings it down by one too.</p>
-    <ul class="plain">${ts.map(t => `<li><a href="#" data-town="${esc(t.id)}">${esc(t.name)}</a>: ${esc(t.misses)} missed ${bar(Math.min(1, t.misses / Sim.PIRATE_AT), t.pirates ? 'bad' : '')}${t.shut ? ' <b class="down">stays off your ships</b>' : ''}${t.pirates ? `${t.shut ? ' ·' : ''} <b class="down">pirates: ${s.pirates.filter(p => p.town === t.id).length} boat${s.pirates.filter(p => p.town === t.id).length === 1 ? '' : 's'}</b>` : ''}</li>`).join('')}</ul>`;
+    return `<h3>Towns losing patience</h3><p class="cap">Each missed request counts against its town (or the town nearest its industry). From the third year, at ${Sim.PIRATE_AT} a town turns to piracy, its people stay off your ships and it pays half for cargo; meeting one wins its people back, and each brings the count down until, at zero, its pirates give up. Three years without another miss brings it down by one too. A town none of your ships serves can take to piracy by itself; carrying its people ends that.</p>
+    <ul class="plain">${ts.map(t => `<li><a href="#" data-town="${esc(t.id)}">${esc(t.name)}</a>: ${esc(t.misses)} to put right ${bar(Math.min(1, t.misses / Sim.PIRATE_AT), t.pirates ? 'bad' : '')}${t.shut ? ' <b class="down">stays off your ships</b>' : ''}${t.pirates ? `${t.shut ? ' ·' : ''} <b class="down">pirates: ${s.pirates.filter(p => p.town === t.id).length} boat${s.pirates.filter(p => p.town === t.id).length === 1 ? '' : 's'}</b>` : ''}</li>`).join('')}</ul>`;
   }
   function scenarioBox() {
     const st = Sim.scenarioStatus(s);
@@ -3101,8 +3156,8 @@
         : p.state === 'flee'
           ? 'Fleeing a coast guard ship'
           : 'Looking for a loaded cargo ship';
-    return `<h2>Pirate boat</h2><p>From ${esc(t ? t.name : 'the coast')}, which has missed ${t ? esc(t.misses || 0) : '?'} harbour board requests.</p><p>${doing}.</p>
-    <p class="cap">Pirates raid loaded cargo ships near their town and hold them until they are bought back. A coast guard ship that reaches this boat sinks it and frees what it holds. Meeting ${esc(t ? t.name : 'the town')}'s requests on the harbour board brings its count down, and so do three years without another miss; at zero its pirates give up.</p>
+    return `<h2>Pirate boat</h2><p>From ${esc(t ? t.name : 'the coast')}, which has ${t ? esc(t.misses || 0) : '?'} grievance${t && t.misses === 1 ? '' : 's'} against the harbour board.</p><p>${doing}.</p>
+    <p class="cap">Pirates raid loaded cargo ships near their town and hold them until they are bought back. A coast guard ship that reaches this boat sinks it and frees what it holds. Meeting ${esc(t ? t.name : 'the town')}'s requests on the harbour board brings its count down, and so do three years without another miss; at zero its pirates give up. With one left, carrying the town's people is enough.</p>
     <div class="row"><button class="mini" id="follow">${ui.follow === p.id ? 'Stop following' : 'Follow with the camera'}</button></div>`;
   }
   // the route a ship is on, and any other it could be moved to
@@ -3110,6 +3165,15 @@
     const to = r && !sh.seized && !sh.charter && !sh.leaving ? otherRoutes(r) : [];
     if (!to.length) return `<p>Route: ${r ? esc(r.name) : 'none'}</p>`;
     return `<label class="field">Route <select id="reroute"><option value="">${esc(r.name)}</option>${to.map(x => `<option value="${esc(x.id)}">Move to ${esc(x.name)}</option>`).join('')}</select></label>`;
+  }
+  // last month's output and where it went: what the Harbour board counts is what your own ships took
+  function outputHtml(o) {
+    if (!o.lastMade) return '<p>Nothing made last month.</p>';
+    const f = outputOf(o),
+      unit = CARGO[IND[o.type].makes].unit,
+      row = (label, v, cls) => `<tr><td>${label}</td><td class="num">${pct(v)}</td><td>${bar(v, cls)}</td></tr>`,
+      why = f.served ? carryAdvice(o, f) : '';
+    return `<p>Of last month's ${f.made.toLocaleString('en-US')} ${unit}:</p><table class="went"><tbody>${row('Taken by your ships', f.yours, 'good')}${f.rivals >= 0.005 ? row('Taken by rival ships', f.rivals, 'bad') : ''}${row('Reached a quay', (o.lastMoved || 0) / f.made, '')}</tbody></table>${f.quay ? `<p class="cap">${f.quay.toLocaleString('en-US')} ${unit} of it waits on your quays now.</p>` : ''}${why ? `<p class="cap">${why}</p>` : ''}`;
   }
   function inspectBody() {
     const sel = ui.sel;
@@ -3256,12 +3320,12 @@
       <h3>Makes</h3>
       ${
         D.base
-          ? `<p>About ${amt(o.prod * sm, D.makes)} of ${cname(D.makes)} a month${sm !== 1 ? ` (${sm > 1 ? '+' : '−'}${Math.round(Math.abs(sm - 1) * 100)}% this ${Sim.seasonName(s)})` : ''}.</p><p>Carried last month: ${o.lastMade ? pct(o.lastMoved / o.lastMade) : 'nothing made'} ${bar(o.lastMade ? o.lastMoved / o.lastMade : 0, 'good')}</p>`
+          ? `<p>About ${amt(o.prod * sm, D.makes)} of ${cname(D.makes)} a month${sm !== 1 ? ` (${sm > 1 ? '+' : '−'}${Math.round(Math.abs(sm - 1) * 100)}% this ${Sim.seasonName(s)})` : ''}.</p>${outputHtml(o)}`
           : `<p>${CARGO[D.makes].name}: ${amt(o.pending, D.makes)} waiting to leave.</p>`
       }
       <p class="cap">Buyers of ${cname(D.makes)}: ${buyers(D.makes)}.</p>
       <h3>Served by</h3>${servedBy ? `<ul class="plain">${servedBy}</ul>` : `<p class="cap">${D.offshore ? 'Rigs have their own berth: send a feeder ship or tanker here.' : 'No cargo terminal within 5 tiles yet.'}</p>`}
-      ${D.base ? '<p class="cap">Production grows when more than 60% is carried away.</p>' : ''}`;
+      ${D.base ? '<p class="cap">Output grows while more than 60% of it reaches a quay, whoever ships it.</p>' : ''}`;
     }
     const d = s.depth[i];
     const cinfo = Sim.coastInfo(s, sel.x, sel.y),
@@ -5084,7 +5148,7 @@
   let uiTimer = 0;
 
   // ---------------------------------------------------------------- resilience: crash screen, storage, save files, performance overlay
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
   // the site's own pages; a copy played from a file has none beside it, so there the links go to the site
   const SITE = location.protocol === 'file:' ? 'https://ashutoshagarwal.ca/coastwise/' : '',
     LINKS = [
