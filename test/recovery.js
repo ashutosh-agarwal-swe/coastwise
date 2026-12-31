@@ -71,6 +71,8 @@ const ctx = {
   showUndo: noop,
   setTimeout: noop,
   setOverlay: noop,
+  tried: noop,
+  TRIED_BY: {},
   setTool: noop,
   refreshTop: noop,
   renderSpeed: noop,

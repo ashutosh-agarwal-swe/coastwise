@@ -99,11 +99,15 @@ Build on the shore. The white tile marks the berth, and its depth decides which 
 
 ### 4. Open a route
 
-![The Routes panel listing each route with its ships, last month's profit, this year's pace, what one more ship would add or lose, and buttons to add a ship, sell one, set orders, renew old ships or close the route](docs/images/routes.jpg)
+![The Routes panel listing each route with its ships, last month's profit, this year's pace, what one more ship would add or lose, and buttons to add a ship, sell one, set orders, change its stops, move its ships, renew old ships or close it](docs/images/routes.jpg)
 
 Click **Routes** in the dock and pick a ship. The list shows the profit to expect on the route you are drawing, counting only what your other routes leave behind. If a ship has no channel to follow, it shows the cheapest one to dredge, marks it on the map and offers to dig it. Click the terminals in order on the map, then click **Open route + buy ship** (or press Enter).
 
 The **Routes** panel at the top lists every route with its ships, last month's result and this year's pace. Under **Add ship** it says what one more ship would earn or lose, so buy one when that is worth its price, and **Sell one** when ships sail empty. **Orders** sets, for each stop, whether to wait for a full load and which cargo to load and unload there. For the whole route, it sets the pace its ships are driven at, whether to keep to an even timetable and whether to pay pilots: without them, each call has a 3% chance of running aground.
+
+![A route's stops being changed in the Routes panel: the stops in order with arrows to move them and a cross to take one off, a list to add one, and the round trip and monthly profit against what they are now](docs/images/change-route.jpg)
+
+**Change a route while it sails.** **Change stops** puts a route's stops in another order, adds one (pick it from the list or click it on the map) or takes one off, and shows the new round trip and profit before you agree. Each stop keeps its orders. **Move ships** sends ships to another route for the same kind of ship, at no cost; to move one in particular, click it and choose its route. A new route can take a ship you already have instead of buying one: choose it under **Ship** before you open the route. Cargo the new route cannot sell is lost, and the game asks first. **Undo** takes any of it back.
 
 ### 5. Carry cargo along the supply chains
 
@@ -197,25 +201,44 @@ Some tips:
 
 ## Controls
 
-| Input | Action |
+The first card of **First steps** lists these and ticks each one as you try it. **H** brings the list back at any time.
+
+| Mouse | Action |
 | --- | --- |
-| Left click | Use the selected tool; click a ship or terminal to inspect it |
-| Left drag (Dredge tool) | Deepen a rectangle of water |
-| Q / E | Rotate the camera |
-| R / F | Tilt the camera |
-| Middle drag, or W A S D / arrow keys | Pan |
+| Left click | Use the selected tool. With Inspect, open what you click: a ship, a terminal, a town, an industry or the sea |
+| Left drag | With Dredge or Build up land in hand, mark the area |
+| Right drag | Turn and tilt the view |
+| Middle drag | Move the map |
 | Mouse wheel | Zoom |
-| Right drag | Rotate and tilt with the mouse |
-| Space | Pause or resume |
+
+| Key | Action |
+| --- | --- |
+| Space | Pause or resume, whatever you clicked last |
 | 1 / 2 / 3 | Speed 1×, 2×, 4× |
+| W A S D, or the arrow keys | Move the map |
+| Q / E | Turn the view |
+| R / F | Tilt the view |
+| Enter | Open the route you are drawing |
 | B | Demolish tool |
-| Enter | Finish a route |
-| Esc | Back to the inspect tool; again to close the open panel |
-| Ctrl+Z, or Undo in the top bar | Take back the last building, digging, buying, selling or closing, for ten days after it |
+| Esc | Put the tool away; again to close the open panel |
+| Ctrl+Z, or Undo in the top bar | Take back the last building, digging, buying, selling, moving or closing, for ten days after it |
+| M | Turn all sound off and on |
+| H or ? | List the controls |
 | F3 | Performance overlay |
 | Tab to the map, then the arrow keys and Enter | A tile cursor in place of the mouse: the arrows move it (the map follows), Enter uses the current tool there; for dredging and building up land, press Enter at each corner of the area |
 
-The letter and number keys can be switched off under **Company › Controls**, for anyone whose keyboard or voice software sends them by accident.
+| Touch | Action |
+| --- | --- |
+| Tap | Use the selected tool. Building and demolishing show the cost first; tap again to confirm |
+| Two fingers | Drag to move the map, pinch to zoom, twist to turn |
+| Drag | With Dredge or Build up land in hand, mark the area |
+| ▲ ▼ at the right edge | Tilt the view |
+
+If you move round the page with Tab, Space presses the button you have reached, as in any other page. The letter and number keys can be switched off under **Company › Controls**, for anyone whose keyboard or voice software sends them by accident.
+
+### Sound
+
+The speaker beside the speed buttons opens the sound settings: one volume and one mute for everything, and a switch and a level each for the sea, wind and rain, birds, and buttons and news. The game has no music.
 
 ## Saving
 
@@ -382,7 +405,7 @@ Browser tests write screenshots to `test-output/`. Set `BROWSER=firefox` or `BRO
 
 ## Status
 
-Version 1.2.0. Every system has scripted tests in Node and headless Chromium. Known limits: it has been tested in Chromium and at the sizes of real phones and tablets, but not yet proven in Firefox, in Safari or on a real phone, and its pacing is tuned against scripted companies, so it may feel faster or slower in your hands. [docs/PLAYTESTING.md](docs/PLAYTESTING.md) lists the questions a person playing should answer.
+Version 1.3.0. Every system has scripted tests in Node and headless Chromium. Known limits: it has been tested in Chromium and at the sizes of real phones and tablets, but not yet proven in Firefox, in Safari or on a real phone, and its pacing is tuned against scripted companies, so it may feel faster or slower in your hands. [docs/PLAYTESTING.md](docs/PLAYTESTING.md) lists the questions a person playing should answer.
 
 ## License
 

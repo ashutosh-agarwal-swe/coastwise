@@ -86,6 +86,24 @@ for (const name of ['routes', 'finance', 'board']) {
     });
   await take(name);
 }
+// a route's stops being changed: one more stop on the first route that another of its kind has a pier or dock for
+await panel('routes');
+await page.evaluate(() => {
+  const s = window.wakeline.state,
+    r = s.routes.find(a =>
+      s.routes.some(b => b !== a && b.shipType === a.shipType && b.stops.some(x => !a.stops.includes(x))),
+    ),
+    add = s.routes
+      .filter(b => b.shipType === r.shipType)
+      .flatMap(b => b.stops)
+      .find(x => !r.stops.includes(x));
+  document.querySelector(`[data-stops="${r.id}"]`).click();
+  const list = document.querySelector('#addstop');
+  list.value = add;
+  list.dispatchEvent(new Event('change'));
+  document.querySelector('#editbox').scrollIntoView({ block: 'center' });
+});
+await take('change-route');
 await panel('chains');
 await page.selectOption('#ovl', 'chains');
 await take('chains');

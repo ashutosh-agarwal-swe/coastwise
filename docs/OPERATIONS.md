@@ -47,7 +47,7 @@ There is no error-collecting service: the game reports nothing by itself. Instea
 - the last 20 errors are kept in the player's own browser for 30 days. **Company › Report a problem**, or the crash screen, shows the player a report with the newest of them, and GitHub receives it when the player opens its form;
 - F3 shows frame rate and timings, and **Copy a report** includes them;
 - each run of the Site and Uptime workflows lists how long the live files took;
-- `test/site.mjs` fails if the game grows past 240 KB to download, or any picture past 320 KB.
+- `test/site.mjs` fails if the game grows past 260 KB to download, or any picture past 320 KB.
 
 ## Counting visits
 

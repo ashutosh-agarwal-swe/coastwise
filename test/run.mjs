@@ -24,6 +24,7 @@ if (which === 'node' || which === 'all')
       ['test/growth.js'],
       ['test/trade.js'],
       ['test/planning.js'],
+      ['test/routes.js'],
       ['test/saves.js'],
       ['test/recovery.js'],
       ['test/fixes.js'],
@@ -42,6 +43,7 @@ if (which === 'browser' || which === 'all')
       'test/browser-touch.mjs',
       'test/browser-interface.mjs',
       'test/browser-site.mjs',
+      'test/browser-controls.mjs',
       'test/smoke.mjs',
     ].map(f => [f]),
   );

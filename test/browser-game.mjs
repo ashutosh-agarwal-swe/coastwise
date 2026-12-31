@@ -1155,12 +1155,15 @@ await section(
     check(/Challenges/.test(await p.textContent('#panel')), 'the Goals panel lists challenges');
     await p.evaluate(() => window.wakeline.openPanel('menu'));
     await p.waitForTimeout(200);
-    check(/Volume/.test(await p.textContent('#panel')), 'the company panel has sound settings');
+    await p.click('#soundb');
+    check(/Volume/.test(await p.textContent('#panel')), 'the company panel leads to the sound settings');
     await setCtl('#mute', true);
     check(
       await p.evaluate(() => JSON.parse(localStorage.getItem('wakeline-sound')).muted === true),
       'mute is remembered',
     );
+    await p.evaluate(() => window.wakeline.openPanel('menu'));
+    await p.waitForTimeout(200);
     await setCtl('#mmode', 'sc:oil');
     await p.evaluate(() => document.querySelector('#nw').click());
     await replaceIfAsked(p);

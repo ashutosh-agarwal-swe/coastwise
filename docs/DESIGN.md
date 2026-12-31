@@ -241,6 +241,14 @@ Competition grows with the company. A level is reached when units delivered, pas
 
 Each stop can wait for a full load, for 1 to 60 days, and can load and unload everything, nothing or one cargo; a ship only loads cargo that a later stop will unload. A timetabled route spaces departures from its first stop at the measured round-trip time divided by the number of ships, holding a ship for at most one gap.
 
+### Changing a route
+
+`setStops` takes the new list of stops, each with its place in the old route (or none, for a new one), so its orders go with it. It must pass the same checks as a new route (`routePlan`), and it can have 12 stops, or as many as it has now. Every ship stays where it is: one bound for a stop that is kept goes on to it, and one bound for or alongside a stop that goes makes for the next one kept. The measured round trip is dropped, so a timetable starts again once a round of the new route has been timed.
+
+`moveShip` sends a ship to another route for the same kind of ship. It joins at the stop that is the shortest sail from where it is. It does not count as a new ship there: otherwise moving ships to and fro would keep a route from ever looking neglected to rivals. Ships that are held, chartered, promised to a charterer or aground stay where they are.
+
+Either change drops cargo that no stop on the new route would unload, since it would fill the hold for good. `moveLoss` and `planStops` say how much beforehand, and the game asks first.
+
 ### Pilots
 
 By default a route takes a pilot at every call: $25 for small craft, $60 for coastal ships and $150 for big ships, and ships move at 80% speed for the first three and last four tiles of each leg. Without pilots there is no fee or slowdown, but each call has a 3% chance of running aground: three days lost and repairs of 8% of the ship's price.
@@ -361,11 +369,11 @@ Made on 2026-12-06 with dated rows added since; the notes in brackets say how ea
 | Endgame | Scenarios with goals and deadlines, optional challenges, and open sandbox play after the last unlock (built: 3 scenarios, 15 challenges: ten regular, five hard) |
 | Difficulty | Sandbox mode (built) alongside the normal rules; no Hard mode or sliders for now |
 | First hour | Guided first goals that tick themselves off, taught through the Harbour board (built: 13 first steps) |
-| Sound | Interface sounds plus ambient sound that follows the camera; no music (built, synthesised in the browser) |
+| Sound | Interface sounds plus ambient sound that follows the camera, with a switch and level each for the sea, wind and rain, birds and interface; no music (built, synthesised in the browser) |
 | Devices | Desktop first, tablets and phones by touch (built: phones too, upright or on their side, which the first plan left out) |
 | Colour | Colour-blind-safe palettes by default for everyone (built) |
 | Rivals | Real pressure: rivals pick profitable routes, stay, build their own terminals and compete on price (built) |
-| Route orders | Wait for a full load, timetables, and per-stop cargo filters (built) |
+| Route orders | Wait for a full load, timetables, and per-stop cargo filters (built); stops and ships can be changed while a route sails (built in 1.3.0, asked for by players) |
 | Phase 2 | Two tides a game day (±0.4 depth); ships wait at anchor for high tide with a visible label; locks, pilots, and berth queues shown on the map and in route panels (built) |
 | Map fairness | Every map guarantees a good first route near the start (built). Since 2026-12-08: a passenger route and a cargo route that make money, which the first steps lead to |
 | Supply chains | An industry inspector, a supply-chain overlay and a chain diagram panel (all built) |

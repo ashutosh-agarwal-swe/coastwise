@@ -98,3 +98,11 @@ The simulation passes scripted tests, but scripts do not notice what is confusin
 55. With two requests open instead of four, did you meet more of them? Did any still feel impossible?
 56. Do ferries feel worth buying after the first few years?
 57. Did you notice the question about counting visits, and was it clear what you were agreeing to?
+
+## Version 1.3
+
+58. Did the first card teach you the controls, or did you click past it? Which key did you still have to look up later?
+59. Did Space ever do anything but pause?
+60. Did you change a route's stops, or move ships to another route? Was the figure it showed enough to decide by?
+61. Which sounds did you switch off, and would you want music?
+62. Is there anything in the top bar that still moves when you go to click it?

@@ -754,7 +754,7 @@ await section(
         return c.dist;
       });
       check(z > 60 * 1.08, `one wheel click in line mode zooms out by ${Math.round((z / 60 - 1) * 100)}%`);
-      // Ctrl, Cmd and Alt shortcuts belong to the browser; Space on a focused button presses it
+      // Ctrl, Cmd and Alt shortcuts belong to the browser; Space on a button reached with Tab presses it
       const keys = await p.evaluate(() => {
         const W = window.wakeline,
           kd = o => window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...o }));
@@ -767,13 +767,14 @@ await section(
         kd({ key: 'r', ctrlKey: true });
         const tilt = W.ui.keys.has('r');
         const btn = document.querySelector('#top [data-panel="fleet"]');
+        btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
         btn.focus();
         const p0 = W.ui.paused;
         btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
         return { tool: tool0 === tool1, speed: sp0 === sp1, tilt, paused: W.ui.paused === p0 };
       });
       check(keys.tool && keys.speed && !keys.tilt, 'Ctrl+B, Cmd+2 and Ctrl+R are left to the browser');
-      check(keys.paused, 'Space on a focused button does not pause the game');
+      check(keys.paused, 'Space on a button reached with Tab does not pause the game');
       // the timed panel refresh keeps the focus on the same button
       const focus = await p.evaluate(async () => {
         const W = window.wakeline;
@@ -838,7 +839,7 @@ await section(
       // the sound settings: the slider and Mute on one line
       const snd = await p.evaluate(async () => {
         const W = window.wakeline;
-        W.openPanel('menu');
+        W.openPanel('sound');
         await new Promise(r => requestAnimationFrame(r));
         const m = document.querySelector('#mute').closest('label'),
           v = document.querySelector('#vol').closest('label');
@@ -1504,10 +1505,14 @@ await section(
       W.R.cam.x = g.ax + 0.5;
       W.R.cam.z = g.ay + 0.5;
       W.R.cam.dist = 30;
-      // the camera eases into its height, and until it is still the same point on screen is not the same place on the map
-      for (let k = 0, was = null; k < 60 && (k < 4 || Math.abs(W.R.cam.ty - was) > 0.0005); k++) {
-        was = W.R.cam.ty;
+      // the camera eases into its height, and until it is still the same point on screen is not the same place on the
+      // map; only frames that were drawn count, as a paused game skips some
+      for (let k = 0, was = null, last = 0, still = 0; k < 2000 && still < 3; k++) {
         await wait();
+        if (W.ui.drawn === last) continue;
+        last = W.ui.drawn;
+        still = was != null && Math.abs(W.R.cam.ty - was) < 0.0005 ? still + 1 : 0;
+        was = W.R.cam.ty;
       }
       for (let dy = -60; dy <= 60; dy += 12)
         for (let dx = -60; dx <= 60; dx += 12) {

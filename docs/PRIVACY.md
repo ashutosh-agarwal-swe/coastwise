@@ -20,7 +20,7 @@ The game keeps these in your browser's own storage. They are not sent to us or t
 | --- | --- | --- |
 | Your companies, and which open tab is saving them | So you can carry on where you left off | Until you delete them |
 | Your best scores | To show them to you | Until you delete them |
-| Your settings: sound, kind of map and coast, shortcuts, performance overlay | So you set them once | Until you delete them |
+| Your settings: sound, kind of map and coast, shortcuts, performance overlay, and whether you have seen the list of controls | So you set them once | Until you delete them |
 | Whether we may count your visits, and the day you said so | To do as you chose | Until you delete it |
 | The last errors the game ran into, 20 at most | So a report you choose to make can include them | 30 days |
 

@@ -24,12 +24,22 @@ export async function settled(p, frames = 3) {
     p
       .evaluate(async frames => {
         const height = () => (window.wakeline && window.wakeline.R && window.wakeline.R.cam.ty) || 0;
+        // a paused game skips frames, and between two of the same picture the camera has not come to rest: only the
+        // frames that were drawn say so
+        const drawn = () => (window.wakeline && window.wakeline.ui && window.wakeline.ui.drawn) || 0;
         const t0 = performance.now();
-        for (let k = 1, was = height(); k <= frames + 40 || performance.now() - t0 < 3000; k++) {
+        for (
+          let k = 1, was = height(), last = drawn(), still = 0;
+          k <= frames + 40 || performance.now() - t0 < 3000;
+          k++
+        ) {
           await new Promise(r => requestAnimationFrame(r));
-          const now = height();
-          if (k >= frames && Math.abs(now - was) < 0.0005) return;
-          was = now;
+          if (drawn() !== last) {
+            last = drawn();
+            still = Math.abs(height() - was) < 0.0005 ? still + 1 : 0;
+            was = height();
+          }
+          if (k >= frames && still >= 2) return;
         }
       }, frames)
       .catch(() => {}), // the page went elsewhere meanwhile
@@ -85,6 +95,16 @@ export async function launch() {
         return get.call(this, kind, kind === 'webgl2' ? { ...o, antialias: false } : o);
       };
     });
+    // The controls card comes before the first step once in each browser: tests start as someone who has read it, except
+    // the ones about the card itself, which ask for a context with { newcomer: true }. The answer is given without
+    // touching the storage: a page that opens it this early can read it before the last page's writes have arrived.
+    if (!(o && o.newcomer))
+      await c.addInitScript(() => {
+        const get = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (k) {
+          return k === 'wakeline-controls' ? '1' : get.call(this, k);
+        };
+      });
     // SLOW_FRAME=1000 makes a frame that draws the map take about that many milliseconds, now more and now less, with
     // everything else, frames that draw nothing included, at full speed. That is what a machine with no graphics card
     // does, and it finds the checks that take a frame for granted.

@@ -110,7 +110,7 @@ await check.section('Stamps, size and safety', () => {
     check(html.includes(`<script src="${f}?v=${stamp}"></script>`), `${f} is loaded by the stamp of its contents`);
   }
   const packed = ['index.html', 'sim.js', 'render.js', 'ui.js'].reduce((a, f) => a + gzipSync(file(f)).length, 0);
-  check(packed < 240 * 1024, `the game is under 240 KB to download (${Math.round(packed / 1024)} KB)`);
+  check(packed < 260 * 1024, `the game is under 260 KB to download (${Math.round(packed / 1024)} KB)`);
   for (const f of files().filter(f => /\.(jpg|png)$/.test(f))) {
     const n = statSync(path.join(root, 'dist', 'site', f)).size;
     if (n > 320 * 1024) check(false, `${f} is ${Math.round(n / 1024)} KB, over the 320 KB a picture may be`);
