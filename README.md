@@ -407,7 +407,7 @@ Browser tests write screenshots to `test-output/`. Set `BROWSER=firefox` or `BRO
 
 ## Status
 
-Version 1.3.1. Every system has scripted tests in Node and headless Chromium. Known limits: it has been tested in Chromium and at the sizes of real phones and tablets, but not yet proven in Firefox, in Safari or on a real phone, and its pacing is tuned against scripted companies, so it may feel faster or slower in your hands. [docs/PLAYTESTING.md](docs/PLAYTESTING.md) lists the questions a person playing should answer.
+Version 1.3.2. Every system has scripted tests in Node and headless Chromium. Known limits: it has been tested in Chromium and at the sizes of real phones and tablets, but not yet proven in Firefox, in Safari or on a real phone, and its pacing is tuned against scripted companies, so it may feel faster or slower in your hands. [docs/PLAYTESTING.md](docs/PLAYTESTING.md) lists the questions a person playing should answer.
 
 ## License
 

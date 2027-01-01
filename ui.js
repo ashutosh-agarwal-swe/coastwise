@@ -1703,12 +1703,13 @@
       (td > rg * 0.85 ? 'high water' : td < rg * 0.15 ? 'low water' : rising ? 'tide rising' : 'tide falling') +
       (sn > 0.95 ? ' · spring tides' : sn < 0.7 ? ' · neap tides' : '');
     $('#coname').textContent = s.companyName + (s.sandbox ? ' · Sandbox' : '');
-    $('#cash').textContent = s.sandbox ? 'Unlimited' : money(s.money);
+    if (s.sandbox) $('#cash').textContent = 'Unlimited';
+    else putMoney($('#cash'), s.money);
     $('#cash').classList.toggle('neg', s.money < 0);
     const pf = $('#profit');
     if (s.last) {
       const net = s.last.net ?? s.last.profit; // a month closed by an older version has no net income
-      pf.textContent = (net >= 0 ? '+' : '') + money(net);
+      putMoney(pf, net, net >= 0 ? '+' : '');
       pf.className = net >= 0 ? 'up' : 'down';
     } else pf.textContent = 'not yet';
     $('#value').textContent = s.sandbox ? 'Sandbox' : money(Sim.companyValue(s));
@@ -1736,6 +1737,20 @@
       `${pax.toLocaleString('en-US')} passengers carried in all, ${Math.round(lp).toLocaleString('en-US')} last month`;
     $('#cargon').parentNode.title =
       `${cargo.toLocaleString('en-US')} units of cargo delivered in all, ${Math.max(0, Math.round(lm - lp)).toLocaleString('en-US')} last month`;
+  }
+  // an amount in the top bar: in full where it fits, otherwise short ($58k, $1.23M), so that it never runs into the next one
+  function putMoney(el, v, sign = '') {
+    const full = sign + money(v),
+      key = full + innerWidth;
+    if (el.dataset.key === key && el.textContent) return;
+    el.dataset.key = key;
+    el.textContent = full;
+    const a = Math.abs(v),
+      short =
+        a >= 999500 ? [2, 1, 0].map(d => (a / 1e6).toFixed(d) + 'M') : a >= 1e4 ? [Math.round(a / 1000) + 'k'] : [];
+    while (short.length && el.scrollWidth > el.clientWidth)
+      el.textContent = sign + (v < 0 ? '−$' : '$') + short.shift();
+    el.title = full;
   }
   // a count that fits the top bar: 12,345 · 123k · 1.23M
   const compact = n =>
@@ -2507,13 +2522,13 @@
     const many = s.ships.length > FLEET_PAGE,
       shown = many && !ui.fleetAll ? s.ships.slice(0, FLEET_PAGE) : s.ships;
     return (
-      `<h2>Fleet <small>${s.ships.length} ships${gs.length ? ` · ${gs.length} coast guard` : ''}</small></h2><table><thead><tr><th>Ship</th><th class="num">Load</th><th class="num">Last month</th><th class="num">Sell</th></tr></thead><tbody>` +
+      `<h2>Fleet <small>${s.ships.length} ships${gs.length ? ` · ${gs.length} coast guard` : ''}</small></h2><table class="ships"><thead><tr><th>Ship</th><th class="num load">Load</th><th class="num">Last month</th><th class="num">Sell</th></tr></thead><tbody>` +
       shown
         .map(sh => {
           const S = SHIPS[sh.type],
             load = Sim.cargoOnBoard(sh) / S.cap,
             lp = sh.lastIncome - sh.lastCost;
-          return `<tr><td><a href="#" data-ship="${esc(sh.id)}">${esc(sh.name)}</a><div class="cap">${esc(shipState(sh))}</div></td><td class="num">${pct(load)}</td><td class="num ${lp >= 0 ? 'up' : 'down'}">${money(lp)}</td>
+          return `<tr><td><a href="#" data-ship="${esc(sh.id)}">${esc(sh.name)}</a><div class="cap">${esc(shipState(sh))}<span class="narrow"> · ${pct(load)} full</span></div></td><td class="num load">${pct(load)}</td><td class="num ${lp >= 0 ? 'up' : 'down'}">${money(lp)}</td>
         <td class="num">${sh.seized ? `<button class="mini primary" data-ransom="${esc(sh.id)}">Pay ${money(sh.seized.price)}</button>` : sh.charter ? `<button class="mini" data-recall="${esc(sh.id)}">Recall ${money(Sim.recallFee(sh))}</button>` : `<button class="mini" data-sellship="${esc(sh.id)}">Sell ${money(Sim.shipValue(s, sh))}</button>`}</td></tr>`;
         })
         .join('') +
@@ -5148,7 +5163,7 @@
   let uiTimer = 0;
 
   // ---------------------------------------------------------------- resilience: crash screen, storage, save files, performance overlay
-  const VERSION = '1.3.1';
+  const VERSION = '1.3.2';
   // the site's own pages; a copy played from a file has none beside it, so there the links go to the site
   const SITE = location.protocol === 'file:' ? 'https://ashutoshagarwal.ca/coastwise/' : '',
     LINKS = [

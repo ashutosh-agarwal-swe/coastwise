@@ -458,12 +458,19 @@ await section('On phones and tablets, everything within reach of a finger', asyn
       },
       [state, root],
     );
+  // wide: with wider letters, as some phones and test machines have, and a big company's long figures
   for (const [w, h, wide] of [
     [320, 568],
+    [320, 568, true],
+    [360, 640, true],
     [390, 844],
     [568, 320],
-    [568, 320, true], // with wide letters, as some phones and test machines have
+    [568, 320, true],
+    [601, 900, true],
+    [740, 960, true],
+    [768, 1024, true],
     [844, 390],
+    [844, 390, true],
     [820, 1180],
   ]) {
     const { b, p, errs } = await play({
@@ -473,9 +480,26 @@ await section('On phones and tablets, everything within reach of a finger', asyn
       isMobile: true,
     });
     if (wide) await p.addStyleTag({ content: '* { letter-spacing: 0.09em }' });
-    await p.evaluate(() => (window.wakeline.ui.paused = true));
+    await p.evaluate(wide => {
+      const W = window.wakeline,
+        s = W.state;
+      W.ui.paused = true;
+      if (!wide) return;
+      s.money = -12345678;
+      s.last.net = 1234567;
+      for (const sh of s.ships) Object.assign(sh, { lastIncome: 123456, lastCost: 3 });
+      s.ships[1].seized = { price: 123500, town: s.towns[0].id, day: s.day, by: 0 };
+    }, wide);
     await settled(p);
     const wrong = [];
+    // the figures in the top bar, each in its own place; the fleet's may end in an ellipsis
+    wrong.push(
+      ...(await p.evaluate(() =>
+        [...document.querySelectorAll('.stat b:not(#fleet), .stat small')]
+          .filter(e => e.getClientRects().length && e.scrollWidth > e.clientWidth + 1)
+          .map(e => `"${e.textContent}" runs into the next figure`),
+      )),
+    );
     for (const name of ['routes', 'fleet', 'finance', 'board', 'goals', 'chains', 'land', 'menu', 'sound']) {
       await p.evaluate(n => window.wakeline.openPanel(n), name);
       wrong.push(...(await audit(p, name, '#panel')));
@@ -536,10 +560,10 @@ await section('On phones and tablets, everything within reach of a finger', asyn
     wrong.push(...(await audit(p, 'top bar', '#top')));
     await p.evaluate(() => window.wakeline.showWelcome('help'));
     wrong.push(...(await audit(p, 'help', '#modal')));
-    const size = `${w} × ${h}${wide ? ' with wide letters' : ''}`;
+    const size = `${w} × ${h}${wide ? ' with wide letters and long figures' : ''}`;
     check(
       !wrong.length,
-      `${size}: nothing is covered, cut off, too small to tap or zooms the page ${wrong.slice(0, 5).join('; ')}`,
+      `${size}: nothing is covered, cut off, run together, too small to tap or zooms the page ${wrong.slice(0, 5).join('; ')}`,
     );
     check(least >= 80, `${size}: with any tool in hand there are at least ${Math.round(least)} px of map (${where})`);
     finish(errs);

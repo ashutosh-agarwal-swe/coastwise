@@ -2,6 +2,15 @@
 
 Every older save opens in every version below.
 
+## 1.3.2 (2026-12-31)
+
+Small phones with wide letters. Save format 14, as before.
+
+- **On a 320-pixel phone** the Fleet, Finance, ship and factory tables no longer run off the side of their panel. How full each ship is now stands under its name there.
+- **The top bar's figures keep apart.** A seven-figure balance used to print over the month's result on a small phone; where an amount does not fit it is now short, as in $1.23M.
+- **Windows 601 to 760 pixels wide,** such as a tablet with two apps side by side, keep every figure in the top bar whole, and a route or coast guard order being drawn no longer covers the ship cards.
+- The browser test now goes through every panel with wide letters and a big company's long figures at seven of its twelve sizes.
+
 ## 1.3.1 (2026-12-31)
 
 Fixes from player testing. Save format 14, as before.

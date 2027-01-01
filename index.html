@@ -762,8 +762,11 @@
         .stats {
           gap: 10px;
         }
+        .brand {
+          min-width: 100px;
+        }
       }
-      @media (max-width: 700px) {
+      @media (max-width: 800px) {
         .hide-s {
           display: none !important;
         }
@@ -817,7 +820,7 @@
       }
       /* phones: one scrolling row of panel buttons, a compact First steps strip that leaves the middle of the map clear
    (where Show me puts the place to build), panels that end above the dock, and a shorter tool explanation */
-      @media (max-width: 600px) {
+      @media (max-width: 760px) {
         /* the name and date beside the buttons, on a fixed three lines; then the four figures, a quarter of the line each */
         #top .bar {
           flex-wrap: wrap;
@@ -833,13 +836,25 @@
           flex: 1 1 100%;
           gap: 6px;
         }
+        /* shared out by what each may have to hold; fixed, so nothing moves as the figures change */
         .stat {
-          flex: 1 1 0;
+          flex: 1.2 1 0;
           min-width: 0;
+        }
+        .stat:nth-child(2) {
+          flex-grow: 1.15;
+        }
+        .stat:nth-child(3) {
+          flex-grow: 1.25;
+        }
+        .stat:nth-child(4) {
+          flex-grow: 0.75;
         }
         .stat b {
           font-size: 14px;
         }
+      }
+      @media (max-width: 600px) {
         #guide {
           left: var(--el);
           right: var(--er);
@@ -985,6 +1000,34 @@
         padding: 3px 0;
         border-bottom: 1px dotted var(--line);
         vertical-align: top;
+      }
+      /* on a narrow phone a heading, a figure with words in it or a button takes two lines sooner than push the table off
+   the side; how soon depends on the letters, which are wider on some phones than on others */
+      #panel th.num {
+        white-space: normal;
+      }
+      .narrow {
+        display: none;
+      }
+      @media (max-width: 400px) {
+        /* how full a ship is goes in the line under its name, which leaves the name room */
+        .narrow {
+          display: inline;
+        }
+        #panel .ships .load {
+          display: none;
+        }
+        #panel td.num {
+          white-space: normal;
+        }
+        #panel .num + .num {
+          padding-left: 6px;
+        }
+        #panel td .mini {
+          height: auto;
+          padding: 4px 8px;
+          line-height: 1.2;
+        }
       }
       .row {
         display: flex;
@@ -1598,7 +1641,7 @@
           display: none;
         }
       }
-      @media (max-width: 600px), (max-height: 520px) {
+      @media (max-width: 760px), (max-height: 520px) {
         #tools {
           flex-wrap: nowrap;
           overflow-x: auto;
@@ -1822,7 +1865,7 @@
         min-width: 44px;
       }
       /* phones: what is being drawn sits above the cards it was picked from, which keep to one row of names */
-      @media (max-width: 600px), (max-height: 520px) {
+      @media (max-width: 760px), (max-height: 520px) {
         #tray.side {
           flex-direction: column;
           overflow: visible;
