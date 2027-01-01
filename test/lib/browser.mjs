@@ -105,6 +105,29 @@ export async function launch() {
           return k === 'wakeline-controls' ? '1' : get.call(this, k);
         };
       });
+    // A new company gets a random coast. Tests get the same one every time, so that a run on the same code gives the same
+    // answer; MAP_SEED=123 tries them on another. Only the page's own random seeds are replaced, never one a test types.
+    await c.addInitScript(seed => {
+      const random = Math.random;
+      let drawn = null;
+      Math.random = () => {
+        const v = random();
+        drawn = (v * 1e6) | 0;
+        queueMicrotask(() => (drawn = null));
+        return v;
+      };
+      // the game starts a company as soon as its scripts have run, so this happens the moment sim.js hands over
+      let sim;
+      Object.defineProperty(window, 'Sim', {
+        configurable: true,
+        get: () => sim,
+        set(v) {
+          const create = v.create;
+          v.create = (n, ...rest) => create(n === drawn ? seed : n, ...rest);
+          sim = v;
+        },
+      });
+    }, +process.env.MAP_SEED || 20261);
     // SLOW_FRAME=1000 makes a frame that draws the map take about that many milliseconds, now more and now less, with
     // everything else, frames that draw nothing included, at full speed. That is what a machine with no graphics card
     // does, and it finds the checks that take a frame for granted.

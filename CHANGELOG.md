@@ -2,6 +2,24 @@
 
 Every older save opens in every version below.
 
+## 1.3.4 (2027-01-01)
+
+Found by playing 48 companies for up to thirty years each on all seven coasts. Save format 14, as before.
+
+- **Silt no longer stops the game.** When a dredged channel silted up so far that not even a river boat could pass, working out the warning stopped the game with an error, in every version since 1.0.0. The warning now comes, with what it costs to dredge the channel again.
+- **Ships the sea bed cuts off come back.** Silt or drifting sand could rise under a ship, or shut it in a pocket of water, and it stayed there for years although its route was open. A tug now brings it back to open water, and the news says so. On a route that is itself closed a ship still waits.
+- **A building that is gone leaves the books.** What a demolished or lost terminal, shipyard or sea defence still stood at stayed among the company's assets, and the bank went on lending against it. It is now written off, on a line of its own in Finance.
+- New tests for these, and for the sand groins and breakwaters gather, which nothing had tested.
+
+## 1.3.3 (2026-12-31)
+
+Save format 14, as before.
+
+- **With a screen reader, every step of the map cursor is heard.** About one step in eight went from one tile to another that read the same, and a line that does not change is not read out. With the keyboard cursor the status line now ends with the place, and says when it is the edge of the map.
+- **The top bar holds in wider system fonts.** Company value, the fleet and the milestone give way sooner on tablets and small laptops, and at 768 pixels the figures have a line of their own; at 901 a big company's figures used to run off the bar.
+- **Showing a save code asks less of the browser.** In some system fonts a very long one, far longer than a real company's, took gigabytes of memory and could close the tab.
+- The browser tests play on the same coast every time, so a run on the same code gives the same answer (`MAP_SEED=123` tries another), and the wide-letter checks name their font, so machines that have it agree.
+
 ## 1.3.2 (2026-12-31)
 
 Small phones with wide letters. Save format 14, as before.

@@ -458,7 +458,8 @@ await section('On phones and tablets, everything within reach of a finger', asyn
       },
       [state, root],
     );
-  // wide: with wider letters, as some phones and test machines have, and a big company's long figures
+  // wide: in the widest of the usual system fonts, with more space between the letters as well, and a big company's long
+  // figures. The font is named so that every machine that has it measures the same.
   for (const [w, h, wide] of [
     [320, 568],
     [320, 568, true],
@@ -469,6 +470,8 @@ await section('On phones and tablets, everything within reach of a finger', asyn
     [601, 900, true],
     [740, 960, true],
     [768, 1024, true],
+    [901, 700, true],
+    [1024, 768, true],
     [844, 390],
     [844, 390, true],
     [820, 1180],
@@ -479,7 +482,10 @@ await section('On phones and tablets, everything within reach of a finger', asyn
       hasTouch: true,
       isMobile: true,
     });
-    if (wide) await p.addStyleTag({ content: '* { letter-spacing: 0.09em }' });
+    if (wide)
+      await p.addStyleTag({
+        content: '* { font-family: "DejaVu Sans", Verdana, sans-serif !important; letter-spacing: 0.09em !important }',
+      });
     await p.evaluate(wide => {
       const W = window.wakeline,
         s = W.state;

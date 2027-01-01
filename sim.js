@@ -1654,7 +1654,8 @@
         building: 0,
         land: 0, // the part of building that is land, which does not wear out
         grants: 0,
-        disposal: 0, // what ships sold for, over or under what the books had them at
+        disposal: 0, // what ships sold for, over or under what the books had them at, less buildings written off
+        scrapped: 0, // what was left in the books of buildings demolished or lost to the sea, less what came back
         borrowed: 0, // new loans less what was paid back
         taxPaid: 0,
       };
@@ -2599,7 +2600,7 @@
     function legBlock(s, a, b, d, before) {
       const dry = i => !wetDepth(s.depth[i], d, ampAt(s, i));
       for (const t of [a, b]) if (dry(t.berth)) return t.berth;
-      for (let dd = d - 1; dd >= 0; dd--) {
+      for (let dd = d - 1; dd >= 1; dd--) {
         const p = findPath(s, a.berth, b.berth, dd);
         if (p) {
           const i = Array.from(p).find(dry);
@@ -2882,6 +2883,7 @@
       if (t && !loseTerminal(s, t)) return 'later';
       const loseDefence = d => {
         s.defences.splice(s.defences.indexOf(d), 1);
+        writeOff(s, d, DEFENCES[d.type].cost, 0);
         ev(
           s,
           'bad',
@@ -2966,9 +2968,9 @@
       s.dirty.tiles.add(idx(t.x, t.y));
       s.dirty.objects = true;
       if (!t.owner) {
-        const spent =
-            BUILD[t.type].cost + Math.max(0, (t.berths || 1) - 1) * BERTH_COST + (t.deep ? DEEP_BERTH_COST : 0),
+        const spent = termSpent(t),
           refund = Math.round(spent / 2);
+        writeOff(s, t, spent, refund);
         s.money += refund;
         s.month0.refunds = (s.month0.refunds || 0) + refund;
         ev(
@@ -3192,6 +3194,7 @@
         faces,
         drift: driftDir(s, x, y),
         name: D.name + ' at ' + nearestTownName(s, x, y),
+        built: s.month,
       };
       s.defences.push(d);
       s.trees[i] = 0;
@@ -3218,6 +3221,7 @@
       s.dirty.objects = true;
       s.dirty.tiles.add(idx(d.x, d.y));
       const refund = Math.round(DEFENCES[d.type].cost * 0.25);
+      writeOff(s, d, DEFENCES[d.type].cost, refund);
       s.money += refund;
       s.month0.refunds = (s.month0.refunds || 0) + refund;
       return { ok: true, cost: -refund };
@@ -4260,6 +4264,7 @@
         docked: [],
         queue: [],
         moved: {},
+        built: s.month,
       };
       if (type === 'cargoterm') t.limit = QUAY_START;
       s.terms.push(t);
@@ -4530,10 +4535,47 @@
     // the change is undone if it would cut any route (yours or a rival's) or leave a berth shallower than before.
     // Ships whose path crossed the new land find a new one at once.
     // a new course from where the ship is to the stop it is bound for; with none, it is lost and tries again every few days
+    // Silt and drifting sand can raise the bed under a ship, or leave it in a pocket of water cut off from the rest, while
+    // its route stays open another way. A tug then brings it to the nearest water its route uses, rather than it lying
+    // there for ever. A ship whose route is itself cut waits until the route is opened again.
+    const FLOAT_OFF = 4;
+    function wayOn(s, sh, t) {
+      const r = routeOf(s, sh),
+        d = SHIPS[sh.type].draft,
+        from = tileOf(sh),
+        p = findPath(s, from, t.berth, d);
+      if (p || !r) return p;
+      const c = s.comp[d][t.berth];
+      if (c < 0 || s.comp[d][from] === c) return null;
+      for (const id of r.stops) {
+        const u = termById(s, id);
+        if (!u || s.comp[d][u.berth] !== c) return null;
+      }
+      const near = waterNear(s, sh.x, sh.y, d, FLOAT_OFF, c),
+        w = near < 0 ? waterNear(s, sh.x, sh.y, d, N, c) : near,
+        q = w < 0 ? null : findPath(s, w, t.berth, d);
+      if (q && !sh.owner)
+        ev(
+          s,
+          'info',
+          `The sea bed had cut ${sh.name} off from its route: a tug has brought it back to open water.`,
+          (w % N) + 0.5,
+          ((w / N) | 0) + 0.5,
+        );
+      return q;
+    }
+    // the same for a coast guard or pirate boat, which has no route: back onto the nearest water it can sail
+    function floatOff(s, b, d) {
+      if (s.comp[d][tileOf(b)] >= 0) return;
+      const w = waterNear(s, b.x, b.y, d, FLOAT_OFF);
+      if (w < 0) return;
+      b.x = (w % N) + 0.5;
+      b.y = ((w / N) | 0) + 0.5;
+    }
     function replanShip(s, sh) {
       const r = routeOf(s, sh),
         t = r && termById(s, r.stops[sh.si]);
-      const p = t ? findPath(s, tileOf(sh), t.berth, SHIPS[sh.type].draft) : null;
+      const p = t ? wayOn(s, sh, t) : null;
       if (p) {
         sh.path = p;
         sh.pi = 0;
@@ -4736,6 +4778,7 @@
       s.dirty.tiles.add(idx(t.x, t.y));
       s.dirty.objects = true;
       const refund = Math.round(BUILD[t.type].cost * 0.25);
+      writeOff(s, t, termSpent(t), refund);
       s.money += refund;
       s.month0.refunds = (s.month0.refunds || 0) + refund; // shown in Finance
       return { ok: true, cost: -refund };
@@ -5283,8 +5326,7 @@
       if (sh.state === 'lost') {
         if (s.tick % (TPD * 5) === 0) {
           const t = termById(s, r.stops[sh.si]);
-          const from = tileOf(sh);
-          const p = t ? findPath(s, from, t.berth, S.draft) : null;
+          const p = t ? wayOn(s, sh, t) : null;
           if (p) {
             sh.path = p;
             sh.pi = 0;
@@ -5955,13 +5997,24 @@
       y.income = y.income || {};
       for (const c in L.income) if (L.income[c]) y.income[c] = (y.income[c] || 0) + L.income[c];
     }
+    // A building that is gone is worth nothing any more: what the books still held it at, less what came back for it, is
+    // written off as a loss. One from a save made before the month it was built was kept counts as old as the company.
+    function writeOff(s, o, spent, refund) {
+      const left = spent * Math.pow(1 - WORKS_RATE / 12, s.month - (o.built || 0)),
+        loss = Math.max(0, left - refund);
+      s.month0.scrapped = (s.month0.scrapped || 0) + loss;
+      s.month0.disposal = (s.month0.disposal || 0) - loss;
+    }
+    const termSpent = t =>
+      BUILD[t.type].cost + Math.max(0, (t.berths || 1) - 1) * BERTH_COST + (t.deep ? DEEP_BERTH_COST : 0);
     function closeBooks(s, L) {
       const b = s.books,
         owedBefore = taxOwed(s);
       let wear = 0;
       for (const sh of ownVessels(s)) wear += bookValue(s, sh) - bookValue(s, sh, 1);
-      // building adds to the pool and a refund takes from it; one larger than all that is left is a gain
-      if (!b.fresh) b.works += (L.building || 0) - (L.land || 0) - (L.refunds || 0);
+      // building adds to the pool, and a refund and what is written off with it take from it; more than all that is left is
+      // a gain
+      if (!b.fresh) b.works += (L.building || 0) - (L.land || 0) - (L.refunds || 0) - (L.scrapped || 0);
       if (b.works < 0) {
         L.disposal = (L.disposal || 0) - b.works;
         b.works = 0;
@@ -7756,6 +7809,7 @@
         leaveLocks(s, p.id);
         return;
       }
+      if (!p.path || p.pi >= p.path.length - 1) floatOff(s, p, PIRATE.draft);
       if (p.seenDay !== s.day) {
         p.seen = {};
         p.seenDay = s.day;
@@ -8020,6 +8074,7 @@
     }
     function guardStep(s, g) {
       const G = GUARDS[g.type];
+      if (!g.path || g.pi >= g.path.length - 1) floatOff(s, g, G.draft);
       if (G.breaker && s.ice && iceSeason(s)) breakIce(s, g.x, g.y);
       if (!G.breaker && g.state !== 'chase' && s.tick % 5 === g.id % 5 && s.pirates.length) {
         let best = null,
@@ -9952,7 +10007,7 @@
   misses mode money month monthDelivered months moved n name off ok onboard orders owned owner pace paid passes passes0 path pending pi pilot piloted pilots
   pirateSince pirates playSec pop posts price prize prod profit purchases px py queue queued raided raidedAt ransom ransoms rebuildAt received refunds repairs
   reward rivalShare rivalShips route routes run s sales score seen seenDay seized serves served share ship shipType ships shown shut si silt spent src start state stolen stops
-  streak sunk t target term terms text tick timetable title total touched town trips trust ttWait type unload until upkeep value wait waiting x y yearProfit yx yy assets before books borrowed capital cash depreciation disposal first fresh land last loan net operating overdraft owed retained sheet tax taxCarry taxDue taxPaid taxYear works year escort lastTook missAt safe took ward taken lastTaken rivalDue`.split(
+  streak sunk t target term terms text tick timetable title total touched town trips trust ttWait type unload until upkeep value wait waiting x y yearProfit yx yy assets before books borrowed capital cash depreciation disposal first fresh land last loan net operating overdraft owed retained sheet tax taxCarry taxDue taxPaid taxYear works year escort lastTook missAt safe took ward taken lastTaken rivalDue scrapped`.split(
         /\s+/,
       ),
     );

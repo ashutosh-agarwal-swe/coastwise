@@ -71,7 +71,7 @@ The renderer draws the water as a grid every two tiles, each point raised by the
 
 ### The changing coast
 
-New sea has two switches, both on to start with: silt and erosion (`s.coastal`). A save from before format 9 loads with both off.
+New sea has two switches, both on to start with: silt and erosion (`s.coastal`). A save from before format 9 loads with both off. A ship whose own water has closed, or is cut off, while its route is open is brought by a tug to the nearest water the route uses (`wayOn`); on a closed route it waits.
 
 Silt. `dredge` remembers each corner's height before its first dredge (`s.hc0`, saved). Each month (`siltMonth`) every remembered corner rises back toward that height by 0.035 times the average, over the water tiles beside it, of 0.35 plus 1.3 times its exposure (`s.expo`: how far the water runs toward the prevailing waves, out to 16 tiles, along three rays), times 0.7 in rivers and 0.25 in lakes, and 2.5 times as fast in a month with a storm. A corner with no water left beside it settles straight back. A tile none of whose corners is still dug out is no longer dredged. A typical channel cut from 1.0 to 2.6 in open water is tidal for coastal ships after about a year and a half and shut to them, even at spring tides, after about three and a half. Dredging water that is still marked dredged costs half. A deep-water berth's corners are forgotten: its upkeep keeps it dredged. Each month a route whose way between two stops silt has shut gets a warning, and one whose course now crosses a dredged tile shallower than its draft is told once a year.
 
@@ -293,7 +293,7 @@ The books (`s.books`) follow ordinary accrual accounting, so a month's net incom
 | --- | --- |
 | Revenue | Earned when cargo or passengers are delivered, a charter's hire day by day. Cargo pirates take was never delivered, so it is never revenue |
 | Ships | At cost, less straight-line depreciation to 15% of cost over 20 years (`bookValue`). A sale books the gain or loss against that |
-| Terminals, berths, channels, defences | One pool at cost, less 8% a year of what is left (`WORKS_RATE`), which needs no life kept for each piece. A refund comes off the pool |
+| Terminals, berths, channels, defences | One pool at cost, less 8% a year of what is left (`WORKS_RATE`), which needs no life kept for each piece. When one is demolished or lost, what it still stood at (its cost, worn from the month it was built) leaves the pool: the refund, and the rest as a loss (`writeOff`, `scrapped`) |
 | Land | At cost. It does not wear out |
 | Cargo on the quay | Not in the books: it belongs to its owners |
 | Interest | 6% a year on what is owed, a twelfth each month |

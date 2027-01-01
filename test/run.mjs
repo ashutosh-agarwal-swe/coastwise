@@ -26,6 +26,7 @@ if (which === 'node' || which === 'all')
       ['test/planning.js'],
       ['test/routes.js'],
       ['test/board.js'],
+      ['test/mechanics.js'],
       ['test/saves.js'],
       ['test/recovery.js'],
       ['test/fixes.js'],

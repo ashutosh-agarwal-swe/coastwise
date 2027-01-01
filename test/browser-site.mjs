@@ -257,9 +257,23 @@ await section('Without a mouse', async () => {
     (await p.evaluate(() => document.activeElement.id)) === 'gl' && (await live()) === 'polite',
     'on the map, the status line is read out',
   );
-  const before = await p.textContent('#status');
-  for (let k = 0; k < 6; k++) await p.keyboard.press('ArrowRight');
-  check((await p.textContent('#status')) !== before, 'and follows the tile cursor');
+  // every step changes the line, whatever the two tiles are: a line that stays the same is not read out. On level land,
+  // with the same height all round, only the place can tell two tiles apart.
+  await p.evaluate(() => {
+    const { state: s, ui, Sim } = window.wakeline;
+    for (let y = ui.hover.y - 8; y <= ui.hover.y + 8; y++)
+      for (let x = ui.hover.x - 8; x <= ui.hover.x + 8; x++)
+        if (Sim.inMap(x, y) && !Sim.entityAt(s, x, y)) s.depth[y * Sim.N + x] = -0.3;
+  });
+  const heard = [await p.textContent('#status')];
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+    await p.keyboard.press(key);
+    heard.push(await p.textContent('#status'));
+  }
+  check(
+    heard.every((line, k) => !k || line !== heard[k - 1]),
+    `and every step of the tile cursor changes it: ${heard.slice(-2).join(' / ')}`,
+  );
   await p.keyboard.press('Tab');
   check((await live()) === null, 'away from the map it is not');
   // single-key shortcuts can be switched off (WCAG 2.1.4)

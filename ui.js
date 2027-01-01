@@ -687,6 +687,10 @@
             .map(b => ' · ' + b)
             .join('');
       }
+      // Two tiles side by side can read the same, and a line that does not change is not read out again: with the
+      // keyboard cursor it ends with the place, so every step is heard
+      if (ui.kbMap)
+        txt += ` · ${h.x} across, ${h.y} down${h.x === 0 || h.y === 0 || h.x === N - 1 || h.y === N - 1 ? ', the edge of the map' : ''}`;
     }
     // On touch a building tool shows what a tap would do, then waits for a second tap or Confirm. The action comes first,
     // so it is what a narrow screen still shows when the description is cut off.
@@ -2626,13 +2630,14 @@
     const at = spans.find(x => x[0] === ui.span) || spans[0],
       L = at[2],
       closed = L.net != null; // a month closed by a version before the books has only its cash side
+    const sold = (L.disposal || 0) + (L.scrapped || 0); // the rest of it is buildings written off
     const operating = closed ? L.operating : L.total - (L.costs - L.interest);
     const income = `<table class="books"><tbody>${head('Revenue')}${
       Sim.CARGO_KEYS.filter(k => L.income[k])
         .map(k => line(CARGO[k].name, L.income[k]))
         .join('') || '<tr><td colspan="2" class="cap">No deliveries</td></tr>'
     }${some('Spent on board by passengers', L.onboard)}${some('Ships out on charter', L.charter)}${some('Dock fees from rival lines', L.fees)}${some('Coast guard fees from rival lines', L.guardFees)}
-      ${head('Costs')}${line('Ship running costs', -L.run)}${line('Terminal upkeep', -L.upkeep)}${some('Pilots', -L.pilots)}${some('Demurrage on cargo left waiting', -L.demurrage)}${some('Repairs after groundings', -L.repairs)}${some('Coast guard running costs', -L.guards)}${some('Coast guard fees to rival lines', -L.guardPaid)}${some('Ransoms paid to pirates', -L.ransoms)}${some('Depreciation', -L.depreciation)}${some(L.disposal > 0 ? 'Gain on ships sold' : 'Loss on ships sold', L.disposal)}
+      ${head('Costs')}${line('Ship running costs', -L.run)}${line('Terminal upkeep', -L.upkeep)}${some('Pilots', -L.pilots)}${some('Demurrage on cargo left waiting', -L.demurrage)}${some('Repairs after groundings', -L.repairs)}${some('Coast guard running costs', -L.guards)}${some('Coast guard fees to rival lines', -L.guardPaid)}${some('Ransoms paid to pirates', -L.ransoms)}${some('Depreciation', -L.depreciation)}${some(sold > 0 ? 'Gain on ships sold' : 'Loss on ships sold', sold)}${some('Buildings demolished or lost', -L.scrapped)}
       ${total('Income from operations', operating)}${some('Interest', -L.interest)}${some('Grants and rewards', L.grants)}${closed ? some('Income tax', -L.tax) + total('Net income', L.net) : ''}</tbody></table>${
         L.stolen
           ? `<p class="cap">Pirates took cargo worth ${money(L.stolen)}. It was never delivered, so it was never income.</p>`
@@ -5163,7 +5168,7 @@
   let uiTimer = 0;
 
   // ---------------------------------------------------------------- resilience: crash screen, storage, save files, performance overlay
-  const VERSION = '1.3.2';
+  const VERSION = '1.3.4';
   // the site's own pages; a copy played from a file has none beside it, so there the links go to the site
   const SITE = location.protocol === 'file:' ? 'https://ashutoshagarwal.ca/coastwise/' : '',
     LINKS = [
