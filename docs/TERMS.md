@@ -1,6 +1,6 @@
 # Terms
 
-Last changed: 25 December 2026.
+Last changed: 1 January 2027.
 
 Coastwise is a free game. By playing it you agree to the terms on this page. "We" means the maker of Coastwise.
 
@@ -22,7 +22,7 @@ Every town, company and ship in the game is invented. Its charts, tides and pric
 
 ## How it was made
 
-The game was built by AI, and its outputs were reviewed and tested by a human.
+I designed, tested and shipped this project. Much of the code was written with AI tools under my direction and review.
 
 ## The law
 

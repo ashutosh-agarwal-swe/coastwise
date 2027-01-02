@@ -1,8 +1,6 @@
-> This game was built by AI. Its outputs were reviewed and tested by a human.
-
 # Coastwise
 
-A low-poly 3D shipping-company game that runs in your browser. Towns and industries grow along a coast of open sea, rivers, lakes and deep water. You build passenger and cargo terminals, draw routes, buy ships and dredge channels so bigger ships can get through, while the tides rise and fall with the moon, silt fills your channels back in and, as the years go by, the sea wears the coast away. The game is four static files with hand-written WebGL2: no install, no build step, no libraries, and it plays offline.
+A low-poly 3D shipping-company game that runs in your browser. Towns and industries grow along a coast of open sea, rivers, lakes and deep water. You build passenger and cargo terminals, draw routes, buy ships and dredge channels so bigger ships can get through, while the tides rise and fall with the moon, silt fills your channels back in and, as the years go by, the sea wears the coast away. The game is four static files with custom WebGL2: no install, no build step, no libraries, and it plays offline.
 
 ![Ferries and feeder ships crossing a bay in autumn, their wakes trailing behind them, between two towns](docs/images/harbour.jpg)
 
@@ -21,7 +19,8 @@ A low-poly 3D shipping-company game that runs in your browser. Towns and industr
 - [Questions](#questions)
 - [Development](#development)
 - [Status](#status)
-- [License](#license)
+- [How this was built](#how-this-was-built)
+- [Licence](#licence)
 
 ## Play
 
@@ -277,7 +276,7 @@ The game uses real shipping words where it can. This is what each one means at s
 | Ballast | Water taken on to steady an empty ship | A cargo ship "in ballast" is sailing empty: look for a load for the way back |
 | Berth | A ship's place at the quay | A terminal starts with one. When ships queue, add another |
 | Breakbulk | Cargo loaded piece by piece, such as timber and steel | Feeder ships and barges carry it from the first day |
-| Bunkers | A ship's fuel | 30% to 60% of what a ship costs to run, at a price that moves each month |
+| Bunkers | A ship's fuel | 45% to 70% of what a ship costs to run, at a price that moves each month |
 | Charter | Hiring a ship, here with its crew and for a set time | Hire a spare ship out from its panel for 6, 12 or 24 months |
 | Chokepoint | A narrow way that ships cannot avoid | Rapids, locks and the passes through a reef. A lock takes one ship at a time |
 | Demurrage | A charge for cargo that stays too long | From the third year, 40 cents a unit a month once cargo has waited over 30 days |
@@ -345,7 +344,7 @@ The water ahead is too shallow at this state of the tide. Dredge the channel, or
 
 ## Development
 
-You need Node 20.19 or later (Node 24 recommended). There is no build step: edit the files and reload the page.
+You need a supported Node release, as listed under `engines` in [package.json](package.json). There is no build step: edit the files and reload the page.
 
 ```sh
 npm install                 # Playwright, ESLint and Prettier, for tests and formatting only
@@ -383,7 +382,7 @@ Browser tests write screenshots to `test-output/`. Set `BROWSER=firefox` or `BRO
 | `sim.js` | The whole simulation, with no DOM: world generation, the water graph, A\* with a path cache, production, ships, rivals, the economy and saves. Runs headless in Node |
 | `render.js` | The WebGL2 renderer: rounded terrain coloured per pixel, water that rises and falls with the tide, instanced ships, trees and buildings |
 | `ui.js` | Tools, the route editor, panels, camera, input, saving, the crash screen and the performance overlay |
-| `test/` | Unit tests (`unit.js`), the website (`site.mjs`), eight suites and a balance bot for the simulation, six browser suites, the smoke test and the upgrade drill (`upgrade.mjs`); `fixtures.json.gz`, at least one save from every past save format; `play.mjs`, the scripted play sessions |
+| `test/` | Unit tests (`unit.js`), the website (`site.mjs`), twelve suites and a balance bot for the simulation, seven browser suites, the smoke test and the upgrade drill (`upgrade.mjs`); `fixtures.json.gz`, at least one save from every past save format; `play.mjs`, the scripted play sessions |
 | `site/`, `scripts/site.mjs` | Icons, the picture for shared links, and the builder of the guide, privacy, terms and 404 pages |
 | `.github/` | The tests, publishing, releases, uptime alerts and security scan that run on GitHub |
 | `docs/DESIGN.md` | Systems, numbers, architecture and design decisions |
@@ -403,12 +402,16 @@ Browser tests write screenshots to `test-output/`. Set `BROWSER=firefox` or `BRO
 
 1. Update `version` in `package.json` and `VERSION` in `ui.js` (a test checks they match), and add the changes to `CHANGELOG.md`.
 2. Merge it, and play it on staging.
-3. Tag that commit with the version (`git tag v1.2.1 && git push origin v1.2.1`). It goes live once its tests pass: see [docs/OPERATIONS.md](docs/OPERATIONS.md).
+3. Tag that commit with the version from step 1, then push the tag. It goes live once its tests pass: see [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Status
 
-Version 1.3.4. Every system has scripted tests in Node and headless Chromium. Known limits: it has been tested in Chromium and at the sizes of real phones and tablets, but not yet proven in Firefox, in Safari or on a real phone, and its pacing is tuned against scripted companies, so it may feel faster or slower in your hands. [docs/PLAYTESTING.md](docs/PLAYTESTING.md) lists the questions a person playing should answer.
+Every system has scripted tests in Node and headless Chromium. Known limits: it has been tested in Chromium and at the sizes of real phones and tablets, but not yet proven in Firefox, in Safari or on a real phone, and its pacing is tuned against scripted companies, so it may feel faster or slower in your hands. [docs/PLAYTESTING.md](docs/PLAYTESTING.md) lists the questions a person playing should answer.
 
-## License
+## How this was built
+
+I designed, tested and shipped this project. Much of the code was written with AI tools under my direction and review.
+
+## Licence
 
 [MIT](LICENSE).
