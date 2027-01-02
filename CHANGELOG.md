@@ -2,6 +2,12 @@
 
 Every older save opens in every version below.
 
+## 1.3.5 (2027-01-01)
+
+Save format 14, as before.
+
+- Updated the terms page wording.
+
 ## 1.3.4 (2027-01-01)
 
 Found by playing 48 companies for up to thirty years each on all seven coasts. Save format 14, as before.

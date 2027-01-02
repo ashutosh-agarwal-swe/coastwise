@@ -5168,7 +5168,7 @@
   let uiTimer = 0;
 
   // ---------------------------------------------------------------- resilience: crash screen, storage, save files, performance overlay
-  const VERSION = '1.3.4';
+  const VERSION = '1.3.5';
   // the site's own pages; a copy played from a file has none beside it, so there the links go to the site
   const SITE = location.protocol === 'file:' ? 'https://ashutoshagarwal.ca/coastwise/' : '',
     LINKS = [

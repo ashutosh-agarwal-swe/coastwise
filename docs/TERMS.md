@@ -20,10 +20,6 @@ The game comes as it is, with no warranty. It may change, break or go offline. A
 
 Every town, company and ship in the game is invented. Its charts, tides and prices are made up too: do not use them to navigate or to make business decisions.
 
-## How it was made
-
-I designed, tested and shipped this project. Much of the code was written with AI tools under my direction and review.
-
 ## The law
 
 These terms follow the laws of New Brunswick and of Canada. If one part of them turns out not to hold, the rest still does.
