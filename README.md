@@ -344,7 +344,7 @@ The water ahead is too shallow at this state of the tide. Dredge the channel, or
 
 ## Development
 
-You need a supported Node release, as listed under `engines` in [package.json](package.json). There is no build step: edit the files and reload the page.
+You need a supported Node release, as listed under `engines` in `package.json`. There is no build step: edit the files and reload the page.
 
 ```sh
 npm install                 # Playwright, ESLint and Prettier, for tests and formatting only
